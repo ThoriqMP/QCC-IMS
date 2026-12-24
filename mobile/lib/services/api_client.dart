@@ -120,6 +120,8 @@ class ApiClient {
     String? status,
     String? discrepancyStatus,
     bool? overdue,
+    String? month,
+    String? itemId,
     String? search,
   }) async {
     final params = <String, String>{'limit': '50'};
@@ -128,6 +130,12 @@ class ApiClient {
       params['discrepancy_status'] = discrepancyStatus;
     }
     if (overdue != null) params['overdue'] = overdue.toString();
+    if (month != null && month.trim().isNotEmpty) {
+      params['month'] = month.trim();
+    }
+    if (itemId != null && itemId.trim().isNotEmpty) {
+      params['item_id'] = itemId.trim();
+    }
     if (search != null && search.trim().isNotEmpty) {
       params['search'] = search.trim();
     }

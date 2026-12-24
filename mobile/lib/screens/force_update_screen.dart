@@ -34,8 +34,13 @@ class ForceUpdateScreen extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.system_update,
-                    size: 72, color: AppColors.emerald),
+                Center(
+                  child: Image.asset(
+                    'assets/images/logo_ims.png',
+                    width: 84,
+                    height: 84,
+                  ),
+                ),
                 const SizedBox(height: 16),
                 const Text(
                   'Pembaruan Aplikasi Wajib',

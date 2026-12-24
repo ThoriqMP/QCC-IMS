@@ -78,6 +78,7 @@ class _HomeShellState extends State<HomeShell> {
               api: widget.api,
               draftStore: widget.draftStore,
               user: widget.user,
+              isHomeMode: false,
               initialFilter: _batchFilter,
               filterTrigger: _batchFilterSeq,
             ),
@@ -98,7 +99,17 @@ class _HomeShellState extends State<HomeShell> {
               api: widget.api,
               draftStore: widget.draftStore,
               user: widget.user,
-              onOpenScanner: () => _jumpToTab(1),
+              isHomeMode: true,
+              initialFilter: 'ACTIVE',
+              onOpenScanner: () => _jumpToTab(2),
+              onOpenList: () => _jumpToTab(1),
+            ),
+            BatchListScreen(
+              api: widget.api,
+              draftStore: widget.draftStore,
+              user: widget.user,
+              isHomeMode: false,
+              initialFilter: 'ALL',
             ),
             QrScannerScreen(
               api: widget.api,
@@ -116,12 +127,13 @@ class _HomeShellState extends State<HomeShell> {
     final navItems = isLeader
         ? const [
             PillNavItem(icon: Icons.home_rounded, label: 'Home'),
-            PillNavItem(icon: Icons.receipt_long_rounded, label: 'Batch'),
+            PillNavItem(icon: Icons.receipt_long_rounded, label: 'Daftar'),
             PillNavItem(icon: Icons.inventory_2_rounded, label: 'Barang'),
             PillNavItem(icon: Icons.person_rounded, label: 'Profil'),
           ]
         : const [
             PillNavItem(icon: Icons.home_rounded, label: 'Home'),
+            PillNavItem(icon: Icons.receipt_long_rounded, label: 'Daftar'),
             PillNavItem(icon: Icons.qr_code_scanner_rounded, label: 'Scan'),
             PillNavItem(icon: Icons.person_rounded, label: 'Profil'),
           ];

@@ -170,6 +170,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 20),
+          Center(
+            child: Image.asset(
+              'assets/images/logo_ims.png',
+              width: 44,
+              height: 44,
+            ),
+          ),
+          const SizedBox(height: 6),
           const Text(
             'Versi Aplikasi: ${AppConfig.appVersionName} (${AppConfig.appVersionCode})',
             textAlign: TextAlign.center,

@@ -84,3 +84,6 @@ supabase/.temp/
 *.xlsx
 *.pdf
 !docs/**/*.pdf
+
+# --- Dokumentasi Lokal (Diabaikan dari Git sesuai permintaan) ---
+docs/

@@ -81,6 +81,8 @@ const ListBatchesQuerySchema = z.object({
     .optional(),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  item_id: z.string().uuid().optional(),
   search: z.string().trim().optional(),
   sort: z.enum(['sent_at_desc', 'due_at_asc']).default('sent_at_desc'),
   page: z.coerce.number().int().min(1).default(1),
@@ -445,6 +447,8 @@ batchRoutes.get('/', async (c) => {
   const ownerFilter = user.role === 'pengirim' ? user.id : null;
   const fromTs = query.from ? `${query.from}T00:00:00+07:00` : null;
   const toTs = query.to ? `${query.to}T23:59:59.999+07:00` : null;
+  const monthFilter = query.month ?? null;
+  const itemIdFilter = query.item_id ?? null;
   const searchPattern = query.search ? `%${query.search}%` : null;
 
   const [rows, countRows] = await Promise.all([
@@ -458,11 +462,18 @@ batchRoutes.get('/', async (c) => {
             AND (${query.overdue ?? null}::boolean IS NULL OR is_overdue = ${query.overdue ?? null})
             AND (${fromTs}::timestamptz IS NULL OR sent_at >= ${fromTs}::timestamptz)
             AND (${toTs}::timestamptz IS NULL OR sent_at <= ${toTs}::timestamptz)
+            AND (${monthFilter}::text IS NULL OR TO_CHAR(sent_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = ${monthFilter})
+            AND (${itemIdFilter}::uuid IS NULL OR item_raw_id = ${itemIdFilter} OR item_fg_id = ${itemIdFilter})
             AND (
               ${searchPattern}::text IS NULL
               OR batch_no ILIKE ${searchPattern}
               OR raw_kode_part ILIKE ${searchPattern}
+              OR raw_nama_item ILIKE ${searchPattern}
               OR fg_kode_part ILIKE ${searchPattern}
+              OR fg_nama_item ILIKE ${searchPattern}
+              OR created_by_name ILIKE ${searchPattern}
+              OR COALESCE(received_by_name, '') ILIKE ${searchPattern}
+              OR COALESCE(processed_by_name, '') ILIKE ${searchPattern}
             )
           ORDER BY due_at ASC
           LIMIT ${query.limit}
@@ -477,11 +488,18 @@ batchRoutes.get('/', async (c) => {
             AND (${query.overdue ?? null}::boolean IS NULL OR is_overdue = ${query.overdue ?? null})
             AND (${fromTs}::timestamptz IS NULL OR sent_at >= ${fromTs}::timestamptz)
             AND (${toTs}::timestamptz IS NULL OR sent_at <= ${toTs}::timestamptz)
+            AND (${monthFilter}::text IS NULL OR TO_CHAR(sent_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = ${monthFilter})
+            AND (${itemIdFilter}::uuid IS NULL OR item_raw_id = ${itemIdFilter} OR item_fg_id = ${itemIdFilter})
             AND (
               ${searchPattern}::text IS NULL
               OR batch_no ILIKE ${searchPattern}
               OR raw_kode_part ILIKE ${searchPattern}
+              OR raw_nama_item ILIKE ${searchPattern}
               OR fg_kode_part ILIKE ${searchPattern}
+              OR fg_nama_item ILIKE ${searchPattern}
+              OR created_by_name ILIKE ${searchPattern}
+              OR COALESCE(received_by_name, '') ILIKE ${searchPattern}
+              OR COALESCE(processed_by_name, '') ILIKE ${searchPattern}
             )
           ORDER BY sent_at DESC
           LIMIT ${query.limit}
@@ -496,11 +514,18 @@ batchRoutes.get('/', async (c) => {
         AND (${query.overdue ?? null}::boolean IS NULL OR is_overdue = ${query.overdue ?? null})
         AND (${fromTs}::timestamptz IS NULL OR sent_at >= ${fromTs}::timestamptz)
         AND (${toTs}::timestamptz IS NULL OR sent_at <= ${toTs}::timestamptz)
+        AND (${monthFilter}::text IS NULL OR TO_CHAR(sent_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = ${monthFilter})
+        AND (${itemIdFilter}::uuid IS NULL OR item_raw_id = ${itemIdFilter} OR item_fg_id = ${itemIdFilter})
         AND (
           ${searchPattern}::text IS NULL
           OR batch_no ILIKE ${searchPattern}
           OR raw_kode_part ILIKE ${searchPattern}
+          OR raw_nama_item ILIKE ${searchPattern}
           OR fg_kode_part ILIKE ${searchPattern}
+          OR fg_nama_item ILIKE ${searchPattern}
+          OR created_by_name ILIKE ${searchPattern}
+          OR COALESCE(received_by_name, '') ILIKE ${searchPattern}
+          OR COALESCE(processed_by_name, '') ILIKE ${searchPattern}
         )
     `,
   ]);

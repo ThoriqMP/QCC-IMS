@@ -74,16 +74,23 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   Center(
                     child: Container(
-                      width: 76,
-                      height: 76,
+                      width: 96,
+                      height: 96,
+                      padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: AppColors.emeraldSoft,
-                        borderRadius: BorderRadius.circular(24),
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withAlpha(12),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
                       ),
-                      child: const Icon(
-                        Icons.qr_code_scanner_rounded,
-                        size: 38,
-                        color: AppColors.emerald,
+                      child: Image.asset(
+                        'assets/images/logo_ims.png',
+                        fit: BoxFit.contain,
                       ),
                     ),
                   ),

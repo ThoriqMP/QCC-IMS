@@ -80,14 +80,23 @@ class _QccImsAppState extends State<QccImsApp> {
   Widget build(BuildContext context) {
     Widget home;
     if (_loading) {
-      home = const Scaffold(
+      home = Scaffold(
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(color: AppColors.emerald),
-              SizedBox(height: 16),
-              Text('Memuat QCC IMS...'),
+              Image.asset(
+                'assets/images/logo_ims.png',
+                width: 92,
+                height: 92,
+              ),
+              const SizedBox(height: 18),
+              const CircularProgressIndicator(color: AppColors.emerald),
+              const SizedBox(height: 14),
+              const Text(
+                'Memuat QCC IMS...',
+                style: TextStyle(color: AppColors.textMuted),
+              ),
             ],
           ),
         ),
