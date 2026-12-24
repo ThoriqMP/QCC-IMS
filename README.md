@@ -1,6 +1,6 @@
 # QCC-IMS
 
-**Sistem Inventori Siklus Tertutup QCC (*Closed-Loop Raw-to-FG Tracker*)** — **PT Progress Diecast**
+**Sistem Inventori Siklus Tertutup QCC (*Closed-Loop Raw-to-FG Tracker*)** — **
 
 ## Arsitektur & Stack
 - **Client (`mobile/`):** Flutter Android (`.apk` distribusi internal / sideload)
