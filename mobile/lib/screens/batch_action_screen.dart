@@ -77,13 +77,16 @@ class _BatchActionScreenState extends State<BatchActionScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final res = await widget.api.getBatchDetail(widget.batchId);
+      final res = await widget.api.getBatchDetail(
+        widget.batchId,
+        forceRefresh: forceRefresh,
+      );
       if (!mounted) return;
       setState(() {
         _batch = res.batch;
@@ -983,7 +986,7 @@ class _BatchActionScreenState extends State<BatchActionScreen> {
                     )
                   : RefreshIndicator(
                       color: AppColors.emerald,
-                      onRefresh: _load,
+                      onRefresh: () => _load(forceRefresh: true),
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
                         children: [

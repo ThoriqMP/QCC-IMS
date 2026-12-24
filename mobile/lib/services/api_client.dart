@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../config/app_config.dart';
 import '../models/models.dart';
@@ -38,6 +38,51 @@ class ApiClient {
   final SessionStore sessionStore;
   final http.Client _http;
   final String _baseUrl;
+
+  /// Durasi cache data GET (15 menit) agar perpindahan halaman tidak request berulang.
+  static const Duration cacheTtl = Duration(minutes: 15);
+  final Map<String, ({DateTime fetchedAt, Map<String, dynamic> data})> _cache =
+      {};
+
+  /// Bertambah setiap kali ada mutasi lokal atau trigger perubahan data dari pengguna lain.
+  final ValueNotifier<int> dataRevision = ValueNotifier<int>(0);
+
+  void invalidateCache({bool notify = true, String? prefix}) {
+    if (prefix == null) {
+      _cache.clear();
+    } else {
+      _cache.removeWhere((k, _) => k.startsWith(prefix));
+    }
+    if (notify) {
+      dataRevision.value += 1;
+    }
+  }
+
+  Future<Map<String, dynamic>> _getJsonCached(
+    String path, {
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh) {
+      final hit = _cache[path];
+      if (hit != null && DateTime.now().difference(hit.fetchedAt) < cacheTtl) {
+        return hit.data;
+      }
+    }
+    final fresh = await _requestJson('GET', path);
+    _cache[path] = (fetchedAt: DateTime.now(), data: fresh);
+    return fresh;
+  }
+
+  Future<({String batchesVersion, String itemsVersion, String usersVersion})>
+      fetchSyncVersion() async {
+    final json = await _requestJson('GET', '/api/sync/version');
+    final data = json['data'] as Map<String, dynamic>;
+    return (
+      batchesVersion: (data['batches_version'] as String?) ?? '0',
+      itemsVersion: (data['items_version'] as String?) ?? '0',
+      usersVersion: (data['users_version'] as String?) ?? '0',
+    );
+  }
 
   Future<AppVersionModel> fetchAppVersion() async {
     final json = await _requestJson('GET', '/api/app/version?platform=android',
@@ -77,15 +122,23 @@ class ApiClient {
       // Tetap hapus sesi lokal meski server tidak terjangkau
     } finally {
       await sessionStore.clear();
+      invalidateCache(notify: false);
     }
   }
 
-  Future<List<ItemModel>> listItems({String? tipe, bool? isActive}) async {
+  Future<List<ItemModel>> listItems({
+    String? tipe,
+    bool? isActive,
+    bool forceRefresh = false,
+  }) async {
     final params = <String, String>{'limit': '100'};
     if (tipe != null) params['tipe'] = tipe;
     if (isActive != null) params['is_active'] = isActive.toString();
     final qs = Uri(queryParameters: params).query;
-    final json = await _requestJson('GET', '/api/items?$qs');
+    final json = await _getJsonCached(
+      '/api/items?$qs',
+      forceRefresh: forceRefresh,
+    );
     final list = (json['data'] as List<dynamic>?) ?? [];
     return list
         .map((e) => ItemModel.fromJson(e as Map<String, dynamic>))
@@ -94,14 +147,19 @@ class ApiClient {
 
   Future<void> createItem(Map<String, dynamic> payload) async {
     await _requestJson('POST', '/api/items', body: payload);
+    invalidateCache(prefix: '/api/items');
   }
 
   Future<void> updateItem(String id, Map<String, dynamic> payload) async {
     await _requestJson('PATCH', '/api/items/$id', body: payload);
+    invalidateCache(prefix: '/api/items');
   }
 
-  Future<List<UserModel>> listUsers() async {
-    final json = await _requestJson('GET', '/api/users?limit=100');
+  Future<List<UserModel>> listUsers({bool forceRefresh = false}) async {
+    final json = await _getJsonCached(
+      '/api/users?limit=100',
+      forceRefresh: forceRefresh,
+    );
     final list = (json['data'] as List<dynamic>?) ?? [];
     return list
         .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
@@ -110,10 +168,12 @@ class ApiClient {
 
   Future<void> createUser(Map<String, dynamic> payload) async {
     await _requestJson('POST', '/api/users', body: payload);
+    invalidateCache(prefix: '/api/users');
   }
 
   Future<void> updateUser(String id, Map<String, dynamic> payload) async {
     await _requestJson('PATCH', '/api/users/$id', body: payload);
+    invalidateCache(prefix: '/api/users');
   }
 
   Future<List<BatchModel>> listBatches({
@@ -123,6 +183,7 @@ class ApiClient {
     String? month,
     String? itemId,
     String? search,
+    bool forceRefresh = false,
   }) async {
     final params = <String, String>{'limit': '50'};
     if (status != null) params['status'] = status;
@@ -140,7 +201,10 @@ class ApiClient {
       params['search'] = search.trim();
     }
     final qs = Uri(queryParameters: params).query;
-    final json = await _requestJson('GET', '/api/batches?$qs');
+    final json = await _getJsonCached(
+      '/api/batches?$qs',
+      forceRefresh: forceRefresh,
+    );
     final list = (json['data'] as List<dynamic>?) ?? [];
     return list
         .map((e) => BatchModel.fromJson(e as Map<String, dynamic>))
@@ -148,9 +212,13 @@ class ApiClient {
   }
 
   Future<({BatchModel batch, List<MovementLogModel> logs})> getBatchDetail(
-    String id,
-  ) async {
-    final json = await _requestJson('GET', '/api/batches/$id');
+    String id, {
+    bool forceRefresh = false,
+  }) async {
+    final json = await _getJsonCached(
+      '/api/batches/$id',
+      forceRefresh: forceRefresh,
+    );
     final data = json['data'] as Map<String, dynamic>;
     final batch = BatchModel.fromJson(data['batch'] as Map<String, dynamic>);
     final logsRaw = (data['logs'] as List<dynamic>?) ?? [];
@@ -188,6 +256,7 @@ class ApiClient {
       body: body,
       idempotencyKey: idempotencyKey,
     );
+    invalidateCache();
     return (json['data'] as Map<String, dynamic>?) ?? {};
   }
 
@@ -243,12 +312,16 @@ class ApiClient {
   Future<DashboardSummaryModel> getDashboardSummary({
     String? from,
     String? to,
+    bool forceRefresh = false,
   }) async {
     final params = <String, String>{};
     if (from != null) params['from'] = from;
     if (to != null) params['to'] = to;
     final qs = params.isEmpty ? '' : '?${Uri(queryParameters: params).query}';
-    final json = await _requestJson('GET', '/api/dashboard/summary$qs');
+    final json = await _getJsonCached(
+      '/api/dashboard/summary$qs',
+      forceRefresh: forceRefresh,
+    );
     return DashboardSummaryModel.fromJson(json['data'] as Map<String, dynamic>);
   }
 

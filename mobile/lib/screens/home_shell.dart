@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
@@ -11,6 +12,8 @@ import 'profile_screen.dart';
 import 'qr_scanner_screen.dart';
 
 /// Navigasi utama dengan Floating Dark Pill Bottom Bar bergaya DocSpot.
+/// Menggunakan IndexedStack agar perpindahan tab tidak memicu request ulang,
+/// serta SyncWatcher ringan untuk mendeteksi data baru dari pengguna lain.
 class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
@@ -33,13 +36,111 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tabIndex = 0;
   bool _dismissSoftUpdate = false;
   String _batchFilter = 'ALL';
   int _batchFilterSeq = 0;
   String _masterSection = 'ITEMS';
   int _masterSectionSeq = 0;
+
+  // Sync watcher lintas pengguna + refresh berkala 15 menit
+  Timer? _syncTimer;
+  Timer? _periodicCacheTimer;
+  String? _lastBatchesVersion;
+  String? _lastItemsVersion;
+  String? _lastUsersVersion;
+  bool _checkingSync = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _startSyncTimers();
+    unawaited(_checkRemoteChanges(initial: true));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _stopSyncTimers();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startSyncTimers();
+      unawaited(_checkRemoteChanges());
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _stopSyncTimers();
+    }
+  }
+
+  void _startSyncTimers() {
+    _syncTimer?.cancel();
+    // Cek ringan versi data tiap 20 detik saat aplikasi aktif di layar
+    _syncTimer = Timer.periodic(
+      const Duration(seconds: 20),
+      (_) => unawaited(_checkRemoteChanges()),
+    );
+
+    _periodicCacheTimer?.cancel();
+    // Refresh otomatis per 15 menit sesuai TTL cache
+    _periodicCacheTimer = Timer.periodic(
+      ApiClient.cacheTtl,
+      (_) => widget.api.invalidateCache(),
+    );
+  }
+
+  void _stopSyncTimers() {
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    _periodicCacheTimer?.cancel();
+    _periodicCacheTimer = null;
+  }
+
+  Future<void> _checkRemoteChanges({bool initial = false}) async {
+    if (_checkingSync) return;
+    _checkingSync = true;
+    try {
+      final v = await widget.api.fetchSyncVersion();
+      if (!mounted) return;
+
+      if (initial || _lastBatchesVersion == null) {
+        _lastBatchesVersion = v.batchesVersion;
+        _lastItemsVersion = v.itemsVersion;
+        _lastUsersVersion = v.usersVersion;
+        return;
+      }
+
+      final batchesChanged = v.batchesVersion != _lastBatchesVersion;
+      final itemsChanged = v.itemsVersion != _lastItemsVersion;
+      final usersChanged = v.usersVersion != _lastUsersVersion;
+
+      if (batchesChanged || itemsChanged || usersChanged) {
+        _lastBatchesVersion = v.batchesVersion;
+        _lastItemsVersion = v.itemsVersion;
+        _lastUsersVersion = v.usersVersion;
+        widget.api.invalidateCache();
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('Ada data baru — tampilan diperbarui otomatis.'),
+                duration: Duration(seconds: 2),
+              ),
+            );
+        }
+      }
+    } catch (_) {
+      // Abaikan jika sinyal lemah / offline; cache lokal tetap digunakan
+    } finally {
+      _checkingSync = false;
+    }
+  }
 
   void _jumpToTab(int idx) {
     setState(() => _tabIndex = idx);
@@ -111,11 +212,14 @@ class _HomeShellState extends State<HomeShell> {
               isHomeMode: false,
               initialFilter: 'ALL',
             ),
-            QrScannerScreen(
-              api: widget.api,
-              draftStore: widget.draftStore,
-              user: widget.user,
-            ),
+            // Kamera scanner hanya di-mount saat tab Scan aktif agar hemat baterai & tidak bentrok
+            _tabIndex == 2
+                ? QrScannerScreen(
+                    api: widget.api,
+                    draftStore: widget.draftStore,
+                    user: widget.user,
+                  )
+                : const SizedBox.shrink(),
             ProfileScreen(
               api: widget.api,
               draftStore: widget.draftStore,
@@ -144,12 +248,12 @@ class _HomeShellState extends State<HomeShell> {
       body: Column(
         children: [
           if (widget.offlineVersionWarning)
-            MaterialBanner(
+            const MaterialBanner(
               backgroundColor: AppColors.amberSoft,
-              content: const Text(
+              content: Text(
                 'Tidak dapat memeriksa pembaruan versi (offline).',
               ),
-              actions: const [SizedBox.shrink()],
+              actions: [SizedBox.shrink()],
             ),
           if (widget.softUpdateVersion != null && !_dismissSoftUpdate)
             MaterialBanner(
@@ -177,7 +281,12 @@ class _HomeShellState extends State<HomeShell> {
                 ),
               ],
             ),
-          Expanded(child: pages[_tabIndex]),
+          Expanded(
+            child: IndexedStack(
+              index: _tabIndex,
+              children: pages,
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: FloatingPillNavBar(

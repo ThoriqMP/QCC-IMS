@@ -42,7 +42,18 @@ class _LeaderDashboardScreenState extends State<LeaderDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    widget.api.dataRevision.addListener(_onDataRevisionChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    widget.api.dataRevision.removeListener(_onDataRevisionChanged);
+    super.dispose();
+  }
+
+  void _onDataRevisionChanged() {
+    if (mounted) _load();
   }
 
   ({String from, String to}) _dateRange() {
@@ -53,15 +64,18 @@ class _LeaderDashboardScreenState extends State<LeaderDashboardScreen> {
     return (from: fmt(from), to: fmt(now));
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     final range = _dateRange();
     try {
-      final data =
-          await widget.api.getDashboardSummary(from: range.from, to: range.to);
+      final data = await widget.api.getDashboardSummary(
+        from: range.from,
+        to: range.to,
+        forceRefresh: forceRefresh,
+      );
       if (mounted) setState(() => _summary = data);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -197,7 +211,7 @@ class _LeaderDashboardScreenState extends State<LeaderDashboardScreen> {
         bottom: false,
         child: RefreshIndicator(
           color: AppColors.emerald,
-          onRefresh: _load,
+          onRefresh: () => _load(forceRefresh: true),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 110),
             children: [

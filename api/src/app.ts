@@ -14,6 +14,7 @@ import { landingRoutes } from './routes/landing.js';
 import { reportRoutes } from './routes/reports.js';
 import { scanRoutes } from './routes/scan.js';
 import { storageRoutes } from './routes/storage.js';
+import { syncRoutes } from './routes/sync.js';
 import { userRoutes } from './routes/users.js';
 
 export function createApp() {
@@ -61,6 +62,7 @@ export function createApp() {
   app.route('/api/users', userRoutes);
   app.route('/api/items', itemRoutes);
   app.route('/api/storage', storageRoutes);
+  app.route('/api/sync', syncRoutes);
   app.route('/api/scan', scanRoutes);
   app.route('/api/batches', batchRoutes);
   app.route('/api/dashboard', dashboardRoutes);

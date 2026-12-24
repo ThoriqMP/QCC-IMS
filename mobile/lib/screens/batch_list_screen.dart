@@ -51,13 +51,20 @@ class _BatchListScreenState extends State<BatchListScreen> {
   void initState() {
     super.initState();
     _filter = widget.initialFilter;
+    widget.api.dataRevision.addListener(_onDataRevisionChanged);
     _loadItemsCatalog();
     _load();
   }
 
-  Future<void> _loadItemsCatalog() async {
+  void _onDataRevisionChanged() {
+    if (!mounted) return;
+    _loadItemsCatalog();
+    _load();
+  }
+
+  Future<void> _loadItemsCatalog({bool forceRefresh = false}) async {
     try {
-      final items = await widget.api.listItems();
+      final items = await widget.api.listItems(forceRefresh: forceRefresh);
       if (mounted) setState(() => _allItems = items);
     } catch (_) {}
   }
@@ -74,6 +81,7 @@ class _BatchListScreenState extends State<BatchListScreen> {
 
   @override
   void dispose() {
+    widget.api.dataRevision.removeListener(_onDataRevisionChanged);
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -87,7 +95,7 @@ class _BatchListScreenState extends State<BatchListScreen> {
     'CLOSED',
   };
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     setState(() {
       _loading = true;
       _error = null;
@@ -100,6 +108,7 @@ class _BatchListScreenState extends State<BatchListScreen> {
         month: _selectedMonth,
         itemId: _selectedItem?.id,
         search: _searchCtrl.text.trim(),
+        forceRefresh: forceRefresh,
       );
       final filtered = _filter == 'ACTIVE'
           ? list.where((b) => b.status != 'CLOSED').toList()
@@ -686,7 +695,10 @@ class _BatchListScreenState extends State<BatchListScreen> {
         bottom: false,
         child: RefreshIndicator(
           color: AppColors.emerald,
-          onRefresh: _load,
+          onRefresh: () async {
+            await _loadItemsCatalog(forceRefresh: true);
+            await _load(forceRefresh: true);
+          },
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 110),
             children: [

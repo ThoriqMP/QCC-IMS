@@ -36,7 +36,18 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
   void initState() {
     super.initState();
     _section = widget.initialSection;
+    widget.api.dataRevision.addListener(_onDataRevisionChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    widget.api.dataRevision.removeListener(_onDataRevisionChanged);
+    super.dispose();
+  }
+
+  void _onDataRevisionChanged() {
+    if (mounted) _load();
   }
 
   @override
@@ -48,15 +59,15 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
     }
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final results = await Future.wait([
-        widget.api.listItems(),
-        widget.api.listUsers(),
+        widget.api.listItems(forceRefresh: forceRefresh),
+        widget.api.listUsers(forceRefresh: forceRefresh),
       ]);
       if (!mounted) return;
       setState(() {
@@ -511,7 +522,7 @@ class _MasterDataScreenState extends State<MasterDataScreen> {
           Expanded(
             child: RefreshIndicator(
               color: AppColors.emerald,
-              onRefresh: _load,
+              onRefresh: () => _load(forceRefresh: true),
               child: _loading
                   ? const Center(
                       child:
