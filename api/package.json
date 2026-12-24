@@ -1,0 +1,41 @@
+{
+  "name": "qcc-ims-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend API-Only Vercel Serverless (Hono + TypeScript + Zod) untuk Sistem Inventori Siklus Tertutup QCC — PT Progress Diecast",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../.env src/dev.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src api scripts tests",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "hash-password": "tsx scripts/hash-password.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.14.1",
+    "@supabase/supabase-js": "^2.49.4",
+    "bcryptjs": "^3.0.2",
+    "exceljs": "^4.4.0",
+    "hono": "^4.7.7",
+    "jose": "^6.0.10",
+    "pdfkit": "^0.16.0",
+    "postgres": "^3.4.5",
+    "qrcode": "^1.5.4",
+    "zod": "^3.24.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.0",
+    "@types/node": "^22.15.0",
+    "@types/pdfkit": "^0.13.9",
+    "@types/qrcode": "^1.5.5",
+    "eslint": "^9.25.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.31.0",
+    "vitest": "^3.1.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

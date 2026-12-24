@@ -1,0 +1,86 @@
+# =============================================================================
+# .gitignore — Sistem Inventori Siklus Tertutup QCC (PT Progress Diecast)
+# Stack: Vercel Serverless API (Hono/TS) + Flutter Android + Supabase
+# =============================================================================
+
+# --- Environment & Secrets (JANGAN PERNAH COMMIT!) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+key.properties
+android/key.properties
+service-account*.json
+secrets/
+
+# --- OS & Editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.iml
+
+# --- Logs & Temporary ---
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.tmp/
+temp/
+tmp/
+
+# --- Node.js / TypeScript / Vercel (`api/`) ---
+node_modules/
+api/node_modules/
+api/dist/
+api/build/
+api/.turbo/
+api/coverage/
+.vercel/
+api/.vercel/
+*.tsbuildinfo
+
+# --- Flutter / Dart / Android (`mobile/`) ---
+mobile/.dart_tool/
+mobile/.packages
+mobile/.pub-cache/
+mobile/.pub/
+mobile/build/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/coverage/
+mobile/android/.gradle/
+mobile/android/captures/
+mobile/android/gradlew
+mobile/android/gradlew.bat
+mobile/android/local.properties
+mobile/android/app/debug/
+mobile/android/app/profile/
+mobile/android/app/release/
+mobile/android/**/*.apk
+mobile/android/**/*.aab
+mobile/ios/Pods/
+mobile/ios/.symlinks/
+mobile/ios/Flutter/Generated.xcconfig
+mobile/ios/Flutter/flutter_export_environment.sh
+*.apk
+*.aab
+
+# --- Supabase CLI local ---
+supabase/.branches/
+supabase/.temp/
+
+# --- Build / Export Artifacts ---
+*.xlsx
+*.pdf
+!docs/**/*.pdf

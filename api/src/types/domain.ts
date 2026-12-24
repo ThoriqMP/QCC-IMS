@@ -1,0 +1,91 @@
+export type UserRole = 'pengirim' | 'penerima' | 'leader';
+
+export type ItemTipe = 'RAW' | 'FG';
+
+export type BatchStatus =
+  | 'REQUESTED'
+  | 'DIKIRIM'
+  | 'DITERIMA'
+  | 'SELESAI_PROSES'
+  | 'DIKIRIM_BALIK'
+  | 'CLOSED';
+
+export type DiscrepancyStatus = 'NONE' | 'OPEN' | 'RESOLVED';
+
+export type DiscrepancyStage = 'PENERIMAAN' | 'KONVERSI' | 'TERIMA_BALIK';
+
+export type MovementTahap =
+  | 'REQUESTED'
+  | 'DIKIRIM'
+  | 'DITERIMA'
+  | 'FLAG_SELISIH'
+  | 'APPROVAL_KOREKSI'
+  | 'SELESAI_PROSES'
+  | 'DIKIRIM_BALIK'
+  | 'CLOSED';
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  name: string;
+  role: UserRole;
+  lokasi: string | null;
+  is_active: boolean;
+  token_version: number;
+}
+
+export interface AppVariables {
+  user: AuthUser;
+}
+
+export interface BatchSummaryRow {
+  id: string;
+  batch_no: string;
+  qr_token: string;
+  status: BatchStatus;
+  discrepancy_status: DiscrepancyStatus;
+  discrepancy_stage: DiscrepancyStage | null;
+  item_raw_id: string;
+  raw_kode_part: string;
+  raw_nama_item: string;
+  raw_satuan: string;
+  item_fg_id: string;
+  fg_kode_part: string;
+  fg_nama_item: string;
+  fg_satuan: string;
+  rasio_konversi: string | number;
+  tolerance_loss_pct: string | number;
+  qty_kirim: string | number;
+  qty_diterima: string | number | null;
+  qty_jadi: string | number | null;
+  qty_ng: string | number | null;
+  qty_sisa: string | number | null;
+  qty_terima_balik: string | number | null;
+  total_raw_terhitung: string | number | null;
+  selisih_raw: string | number | null;
+  batas_toleransi_raw: string | number | null;
+  is_within_tolerance: boolean | null;
+  yield_pct: string | number | null;
+  lead_time_jam: string | number | null;
+  elapsed_jam: string | number;
+  is_overdue: boolean;
+  created_by: string;
+  created_by_name: string;
+  received_by: string | null;
+  received_by_name: string | null;
+  processed_by: string | null;
+  processed_by_name: string | null;
+  returned_by: string | null;
+  returned_by_name: string | null;
+  closed_by: string | null;
+  closed_by_name: string | null;
+  sent_at: string | Date;
+  received_at: string | Date | null;
+  processed_at: string | Date | null;
+  returned_at: string | Date | null;
+  closed_at: string | Date | null;
+  due_at: string | Date;
+  catatan: string | null;
+  created_at: string | Date;
+  updated_at: string | Date;
+}

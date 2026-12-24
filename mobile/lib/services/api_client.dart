@@ -1,0 +1,399 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:http/http.dart' as http;
+import '../config/app_config.dart';
+import '../models/models.dart';
+import 'session_store.dart';
+
+class ApiException implements Exception {
+  const ApiException({
+    required this.code,
+    required this.message,
+    required this.statusCode,
+    this.details,
+    this.isNetworkError = false,
+  });
+
+  final String code;
+  final String message;
+  final int statusCode;
+  final dynamic details;
+  final bool isNetworkError;
+
+  @override
+  String toString() => message;
+}
+
+class ApiClient {
+  ApiClient({
+    required this.sessionStore,
+    http.Client? httpClient,
+    String? baseUrl,
+  })  : _http = httpClient ?? http.Client(),
+        _baseUrl =
+            (baseUrl ?? AppConfig.apiBaseUrl).replaceAll(RegExp(r'/+$'), '');
+
+  final SessionStore sessionStore;
+  final http.Client _http;
+  final String _baseUrl;
+
+  Future<AppVersionModel> fetchAppVersion() async {
+    final json = await _requestJson('GET', '/api/app/version?platform=android',
+        authenticated: false);
+    return AppVersionModel.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
+  Future<UserModel> login(String username, String password) async {
+    final json = await _requestJson(
+      'POST',
+      '/api/auth/login',
+      authenticated: false,
+      body: {'username': username.trim(), 'password': password},
+    );
+    final data = json['data'] as Map<String, dynamic>;
+    final user = UserModel.fromJson(data['user'] as Map<String, dynamic>);
+    await sessionStore.saveSession(
+      accessToken: data['access_token'] as String,
+      refreshToken: data['refresh_token'] as String,
+      user: user,
+    );
+    return user;
+  }
+
+  Future<void> logout({bool allDevices = false}) async {
+    final refreshToken = await sessionStore.getRefreshToken();
+    try {
+      await _requestJson(
+        'POST',
+        '/api/auth/logout',
+        body: {
+          if (refreshToken != null) 'refresh_token': refreshToken,
+          'all_devices': allDevices,
+        },
+      );
+    } catch (_) {
+      // Tetap hapus sesi lokal meski server tidak terjangkau
+    } finally {
+      await sessionStore.clear();
+    }
+  }
+
+  Future<List<ItemModel>> listItems({String? tipe, bool? isActive}) async {
+    final params = <String, String>{'limit': '100'};
+    if (tipe != null) params['tipe'] = tipe;
+    if (isActive != null) params['is_active'] = isActive.toString();
+    final qs = Uri(queryParameters: params).query;
+    final json = await _requestJson('GET', '/api/items?$qs');
+    final list = (json['data'] as List<dynamic>?) ?? [];
+    return list
+        .map((e) => ItemModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> createItem(Map<String, dynamic> payload) async {
+    await _requestJson('POST', '/api/items', body: payload);
+  }
+
+  Future<void> updateItem(String id, Map<String, dynamic> payload) async {
+    await _requestJson('PATCH', '/api/items/$id', body: payload);
+  }
+
+  Future<List<UserModel>> listUsers() async {
+    final json = await _requestJson('GET', '/api/users?limit=100');
+    final list = (json['data'] as List<dynamic>?) ?? [];
+    return list
+        .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> createUser(Map<String, dynamic> payload) async {
+    await _requestJson('POST', '/api/users', body: payload);
+  }
+
+  Future<void> updateUser(String id, Map<String, dynamic> payload) async {
+    await _requestJson('PATCH', '/api/users/$id', body: payload);
+  }
+
+  Future<List<BatchModel>> listBatches({
+    String? status,
+    String? discrepancyStatus,
+    bool? overdue,
+    String? search,
+  }) async {
+    final params = <String, String>{'limit': '50'};
+    if (status != null) params['status'] = status;
+    if (discrepancyStatus != null) {
+      params['discrepancy_status'] = discrepancyStatus;
+    }
+    if (overdue != null) params['overdue'] = overdue.toString();
+    if (search != null && search.trim().isNotEmpty) {
+      params['search'] = search.trim();
+    }
+    final qs = Uri(queryParameters: params).query;
+    final json = await _requestJson('GET', '/api/batches?$qs');
+    final list = (json['data'] as List<dynamic>?) ?? [];
+    return list
+        .map((e) => BatchModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<({BatchModel batch, List<MovementLogModel> logs})> getBatchDetail(
+    String id,
+  ) async {
+    final json = await _requestJson('GET', '/api/batches/$id');
+    final data = json['data'] as Map<String, dynamic>;
+    final batch = BatchModel.fromJson(data['batch'] as Map<String, dynamic>);
+    final logsRaw = (data['logs'] as List<dynamic>?) ?? [];
+    final logs = logsRaw
+        .map((e) => MovementLogModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+    return (batch: batch, logs: logs);
+  }
+
+  Future<({BatchModel batch, List<String> allowedActions})> scanLookup({
+    String? qrToken,
+    String? batchNo,
+  }) async {
+    final params = <String, String>{};
+    if (qrToken != null && qrToken.isNotEmpty) params['qr_token'] = qrToken;
+    if (batchNo != null && batchNo.isNotEmpty) params['batch_no'] = batchNo;
+    final qs = Uri(queryParameters: params).query;
+    final json = await _requestJson('GET', '/api/scan/lookup?$qs');
+    final data = json['data'] as Map<String, dynamic>;
+    final batch = BatchModel.fromJson(data['batch'] as Map<String, dynamic>);
+    final actions = ((data['allowed_next_actions'] as List<dynamic>?) ?? [])
+        .map((e) => e.toString())
+        .toList();
+    return (batch: batch, allowedActions: actions);
+  }
+
+  Future<Map<String, dynamic>> postMutation(
+    String path,
+    Map<String, dynamic> body, {
+    required String idempotencyKey,
+  }) async {
+    final json = await _requestJson(
+      'POST',
+      path,
+      body: body,
+      idempotencyKey: idempotencyKey,
+    );
+    return (json['data'] as Map<String, dynamic>?) ?? {};
+  }
+
+  Future<({String objectPath, String signedUploadUrl})> requestUploadUrl({
+    required String batchId,
+    required String stage,
+    required String contentType,
+    required int fileSizeBytes,
+  }) async {
+    final json = await _requestJson(
+      'POST',
+      '/api/storage/upload-url',
+      body: {
+        'batch_id': batchId,
+        'stage': stage,
+        'content_type': contentType,
+        'file_size_bytes': fileSizeBytes,
+      },
+    );
+    final data = json['data'] as Map<String, dynamic>;
+    return (
+      objectPath: data['object_path'] as String,
+      signedUploadUrl: data['signed_upload_url'] as String,
+    );
+  }
+
+  Future<({String objectPath, String signedUploadUrl})> requestItemUploadUrl({
+    required String contentType,
+    required int fileSizeBytes,
+  }) async {
+    final json = await _requestJson(
+      'POST',
+      '/api/storage/item-upload-url',
+      body: {
+        'content_type': contentType,
+        'file_size_bytes': fileSizeBytes,
+      },
+    );
+    final data = json['data'] as Map<String, dynamic>;
+    return (
+      objectPath: data['object_path'] as String,
+      signedUploadUrl: data['signed_upload_url'] as String,
+    );
+  }
+
+  Future<String> requestDownloadUrl(String objectPath) async {
+    final qs = Uri(queryParameters: {'path': objectPath}).query;
+    final json = await _requestJson('GET', '/api/storage/download-url?$qs');
+    final data = json['data'] as Map<String, dynamic>;
+    return data['signed_url'] as String;
+  }
+
+  Future<DashboardSummaryModel> getDashboardSummary({
+    String? from,
+    String? to,
+  }) async {
+    final params = <String, String>{};
+    if (from != null) params['from'] = from;
+    if (to != null) params['to'] = to;
+    final qs = params.isEmpty ? '' : '?${Uri(queryParameters: params).query}';
+    final json = await _requestJson('GET', '/api/dashboard/summary$qs');
+    return DashboardSummaryModel.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
+  Future<Uint8List> downloadBytes(String path) async {
+    final response = await _sendRaw('GET', path, authenticated: true);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response.bodyBytes;
+    }
+    _throwFromResponse(response);
+  }
+
+  Future<Map<String, dynamic>> _requestJson(
+    String method,
+    String path, {
+    bool authenticated = true,
+    Map<String, dynamic>? body,
+    String? idempotencyKey,
+  }) async {
+    final response = await _sendRaw(
+      method,
+      path,
+      authenticated: authenticated,
+      body: body,
+      idempotencyKey: idempotencyKey,
+    );
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    _throwFromResponse(response);
+  }
+
+  Future<http.Response> _sendRaw(
+    String method,
+    String path, {
+    required bool authenticated,
+    Map<String, dynamic>? body,
+    String? idempotencyKey,
+    bool isRetry = false,
+  }) async {
+    final uri = Uri.parse('$_baseUrl$path');
+    final headers = <String, String>{
+      'Accept': 'application/json',
+      if (body != null) 'Content-Type': 'application/json',
+      if (idempotencyKey != null) 'Idempotency-Key': idempotencyKey,
+    };
+
+    if (authenticated) {
+      final token = await sessionStore.getAccessToken();
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+    }
+
+    http.Response response;
+    try {
+      final future = switch (method) {
+        'GET' => _http.get(uri, headers: headers),
+        'POST' => _http.post(
+            uri,
+            headers: headers,
+            body: body != null ? jsonEncode(body) : null,
+          ),
+        'PATCH' => _http.patch(
+            uri,
+            headers: headers,
+            body: body != null ? jsonEncode(body) : null,
+          ),
+        _ => throw UnsupportedError('Method $method tidak didukung'),
+      };
+      response = await future.timeout(const Duration(seconds: 20));
+    } on SocketException {
+      throw const ApiException(
+        code: 'NETWORK_ERROR',
+        message: 'Koneksi terputus. Periksa sinyal Wi-Fi/seluler Anda.',
+        statusCode: 0,
+        isNetworkError: true,
+      );
+    } on TimeoutException {
+      throw const ApiException(
+        code: 'NETWORK_TIMEOUT',
+        message: 'Waktu koneksi habis. Coba lagi saat sinyal stabil.',
+        statusCode: 0,
+        isNetworkError: true,
+      );
+    }
+
+    // Auto-refresh saat 401 TOKEN_EXPIRED (sekali saja)
+    if (authenticated && !isRetry && response.statusCode == 401) {
+      final refreshed = await _tryRefreshToken();
+      if (refreshed) {
+        return _sendRaw(
+          method,
+          path,
+          authenticated: true,
+          body: body,
+          idempotencyKey: idempotencyKey,
+          isRetry: true,
+        );
+      }
+    }
+
+    return response;
+  }
+
+  Future<bool> _tryRefreshToken() async {
+    final refreshToken = await sessionStore.getRefreshToken();
+    if (refreshToken == null || refreshToken.isEmpty) return false;
+    try {
+      final uri = Uri.parse('$_baseUrl/api/auth/refresh');
+      final res = await _http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'refresh_token': refreshToken}),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) {
+        await sessionStore.clear();
+        return false;
+      }
+      final json = jsonDecode(res.body) as Map<String, dynamic>;
+      final data = json['data'] as Map<String, dynamic>;
+      final user = UserModel.fromJson(data['user'] as Map<String, dynamic>);
+      await sessionStore.saveSession(
+        accessToken: data['access_token'] as String,
+        refreshToken: data['refresh_token'] as String,
+        user: user,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Never _throwFromResponse(http.Response response) {
+    try {
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      final err = json['error'] as Map<String, dynamic>?;
+      throw ApiException(
+        code: (err?['code'] as String?) ?? 'HTTP_${response.statusCode}',
+        message: (err?['message'] as String?) ??
+            'Permintaan gagal (${response.statusCode}).',
+        statusCode: response.statusCode,
+        details: err?['details'],
+      );
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException(
+        code: 'HTTP_${response.statusCode}',
+        message: 'Terjadi kesalahan server (${response.statusCode}).',
+        statusCode: response.statusCode,
+      );
+    }
+  }
+}
