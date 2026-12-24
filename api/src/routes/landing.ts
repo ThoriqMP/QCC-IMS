@@ -289,9 +289,6 @@ const LANDING_HTML = `<!doctype html>
         <a href="#fitur">Fitur Utama</a>
         <a href="#peran">Peran Pengguna</a>
       </nav>
-      <a class="pill-status" href="/api/health">
-        <span class="dot"></span> API Online
-      </a>
     </div>
   </header>
 
@@ -305,7 +302,7 @@ const LANDING_HTML = `<!doctype html>
         </p>
         <div class="cta-row">
           <a class="btn btn-primary" href="#fitur">Jelajahi Fitur</a>
-          <a class="btn btn-ghost" href="/api/health">Cek Status Server</a>
+          <a class="btn btn-ghost" href="#alur">Lihat Alur Kerja</a>
         </div>
         <div class="mini-stats">
           <div class="mini-stat"><b>5 Tahap</b><span>Siklus Tertutup Terkunci</span></div>
@@ -502,7 +499,7 @@ const LANDING_HTML = `<!doctype html>
 
   <footer class="wrap">
     <span><b>QCC IMS</b> — Closed-Loop Inventory Management System</span>
-    <span><a href="/api/health">Health Check</a> &middot; <a href="/api/app/version">Info Versi Aplikasi</a></span>
+    <span>Aplikasi Pelacakan Inventori Siklus Tertutup</span>
   </footer>
 </body>
 </html>`;
