@@ -10,6 +10,7 @@ import { batchRoutes } from './routes/batches.js';
 import { dashboardRoutes } from './routes/dashboard.js';
 import { healthRoutes } from './routes/health.js';
 import { itemRoutes } from './routes/items.js';
+import { landingRoutes } from './routes/landing.js';
 import { reportRoutes } from './routes/reports.js';
 import { scanRoutes } from './routes/scan.js';
 import { storageRoutes } from './routes/storage.js';
@@ -54,6 +55,7 @@ export function createApp() {
   });
 
   // Mount routes
+  app.route('/', landingRoutes);
   app.route('/api', healthRoutes);
   app.route('/api/auth', authRoutes);
   app.route('/api/users', userRoutes);
