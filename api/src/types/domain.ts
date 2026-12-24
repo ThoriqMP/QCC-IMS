@@ -88,4 +88,13 @@ export interface BatchSummaryRow {
   catatan: string | null;
   created_at: string | Date;
   updated_at: string | Date;
+  requested_by?: string | null;
+  requested_at?: string | Date | null;
+  requested_by_name?: string | null;
+  requested_by_lokasi?: string | null;
+  created_by_lokasi?: string | null;
+  received_by_lokasi?: string | null;
+  processed_by_lokasi?: string | null;
+  returned_by_lokasi?: string | null;
+  closed_by_lokasi?: string | null;
 }

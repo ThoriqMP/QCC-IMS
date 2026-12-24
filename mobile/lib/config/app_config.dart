@@ -5,7 +5,7 @@ class AppConfig {
 
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://api-qcc-ims.vercel.app',
+    defaultValue: 'https://qcc-ims.vercel.app',
   );
 
   /// Harus selalu selaras dengan `version` di `pubspec.yaml` (`1.0.0+1`).

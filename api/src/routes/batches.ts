@@ -472,7 +472,11 @@ batchRoutes.get('/', async (c) => {
               OR fg_kode_part ILIKE ${searchPattern}
               OR fg_nama_item ILIKE ${searchPattern}
               OR created_by_name ILIKE ${searchPattern}
+              OR COALESCE(created_by_lokasi, '') ILIKE ${searchPattern}
+              OR COALESCE(requested_by_name, '') ILIKE ${searchPattern}
+              OR COALESCE(requested_by_lokasi, '') ILIKE ${searchPattern}
               OR COALESCE(received_by_name, '') ILIKE ${searchPattern}
+              OR COALESCE(received_by_lokasi, '') ILIKE ${searchPattern}
               OR COALESCE(processed_by_name, '') ILIKE ${searchPattern}
             )
           ORDER BY due_at ASC
@@ -498,7 +502,11 @@ batchRoutes.get('/', async (c) => {
               OR fg_kode_part ILIKE ${searchPattern}
               OR fg_nama_item ILIKE ${searchPattern}
               OR created_by_name ILIKE ${searchPattern}
+              OR COALESCE(created_by_lokasi, '') ILIKE ${searchPattern}
+              OR COALESCE(requested_by_name, '') ILIKE ${searchPattern}
+              OR COALESCE(requested_by_lokasi, '') ILIKE ${searchPattern}
               OR COALESCE(received_by_name, '') ILIKE ${searchPattern}
+              OR COALESCE(received_by_lokasi, '') ILIKE ${searchPattern}
               OR COALESCE(processed_by_name, '') ILIKE ${searchPattern}
             )
           ORDER BY sent_at DESC
@@ -524,7 +532,11 @@ batchRoutes.get('/', async (c) => {
           OR fg_kode_part ILIKE ${searchPattern}
           OR fg_nama_item ILIKE ${searchPattern}
           OR created_by_name ILIKE ${searchPattern}
+          OR COALESCE(created_by_lokasi, '') ILIKE ${searchPattern}
+          OR COALESCE(requested_by_name, '') ILIKE ${searchPattern}
+          OR COALESCE(requested_by_lokasi, '') ILIKE ${searchPattern}
           OR COALESCE(received_by_name, '') ILIKE ${searchPattern}
+          OR COALESCE(received_by_lokasi, '') ILIKE ${searchPattern}
           OR COALESCE(processed_by_name, '') ILIKE ${searchPattern}
         )
     `,

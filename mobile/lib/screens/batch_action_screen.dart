@@ -1188,6 +1188,58 @@ class _BatchActionScreenState extends State<BatchActionScreen> {
                           ),
                           const SizedBox(height: 14),
 
+                          // Info Siapa & Dari Mana (Pengirim / Peminta / Penerima)
+                          SoftCard(
+                            padding: const EdgeInsets.all(14),
+                            radius: 18,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Asal & Penanggung Jawab',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.textDark,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                if (_batch!.requestedByName != null &&
+                                    _batch!.requestedByName!.isNotEmpty)
+                                  _ActorInfoRow(
+                                    icon: Icons.add_shopping_cart_rounded,
+                                    label: 'Diminta oleh',
+                                    name: _batch!.requestedByName!,
+                                    lokasi: _batch!.requestedByLokasi,
+                                  ),
+                                if (_batch!.status != 'REQUESTED')
+                                  _ActorInfoRow(
+                                    icon: Icons.local_shipping_outlined,
+                                    label: 'Dikirim oleh',
+                                    name: _batch!.createdByName ?? '-',
+                                    lokasi: _batch!.createdByLokasi,
+                                  ),
+                                if (_batch!.receivedByName != null &&
+                                    _batch!.receivedByName!.isNotEmpty)
+                                  _ActorInfoRow(
+                                    icon: Icons.how_to_reg_rounded,
+                                    label: 'Diterima oleh',
+                                    name: _batch!.receivedByName!,
+                                    lokasi: _batch!.receivedByLokasi,
+                                  ),
+                                if (_batch!.closedByName != null &&
+                                    _batch!.closedByName!.isNotEmpty)
+                                  _ActorInfoRow(
+                                    icon: Icons.verified_outlined,
+                                    label: 'Ditutup oleh',
+                                    name: _batch!.closedByName!,
+                                    lokasi: _batch!.closedByLokasi,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
                           // Progres 5 Langkah Siklus Tertutup
                           SoftCard(
                             padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
@@ -1292,6 +1344,84 @@ class _BatchActionScreenState extends State<BatchActionScreen> {
                       ),
                     ),
         ),
+      ),
+    );
+  }
+}
+
+class _ActorInfoRow extends StatelessWidget {
+  const _ActorInfoRow({
+    required this.icon,
+    required this.label,
+    required this.name,
+    this.lokasi,
+  });
+
+  final IconData icon;
+  final String label;
+  final String name;
+  final String? lokasi;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: AppColors.emeraldSoft,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 17, color: AppColors.emerald),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+                Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                if (lokasi != null && lokasi!.isNotEmpty)
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 12.5,
+                        color: AppColors.textMuted,
+                      ),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: Text(
+                          lokasi!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

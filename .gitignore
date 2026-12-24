@@ -87,3 +87,6 @@ supabase/.temp/
 
 # --- Dokumentasi Lokal (Diabaikan dari Git sesuai permintaan) ---
 docs/
+
+# --- Paket Rilis Distribusi Lokal (.apk / .zip) ---
+release/

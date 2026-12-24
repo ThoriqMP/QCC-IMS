@@ -137,6 +137,18 @@ class BatchModel {
     required this.sentAt,
     required this.dueAt,
     this.catatan,
+    this.createdByName,
+    this.createdByLokasi,
+    this.requestedByName,
+    this.requestedByLokasi,
+    this.receivedByName,
+    this.receivedByLokasi,
+    this.processedByName,
+    this.processedByLokasi,
+    this.returnedByName,
+    this.returnedByLokasi,
+    this.closedByName,
+    this.closedByLokasi,
   });
 
   final String id;
@@ -169,6 +181,50 @@ class BatchModel {
   final String sentAt;
   final String dueAt;
   final String? catatan;
+  final String? createdByName;
+  final String? createdByLokasi;
+  final String? requestedByName;
+  final String? requestedByLokasi;
+  final String? receivedByName;
+  final String? receivedByLokasi;
+  final String? processedByName;
+  final String? processedByLokasi;
+  final String? returnedByName;
+  final String? returnedByLokasi;
+  final String? closedByName;
+  final String? closedByLokasi;
+
+  /// Ringkasan singkat "siapa & dari mana" untuk kartu daftar batch.
+  String get originSummary {
+    if (status == 'REQUESTED') {
+      final name = requestedByName ?? createdByName ?? '-';
+      final loc = requestedByLokasi ?? createdByLokasi;
+      return loc != null && loc.isNotEmpty
+          ? 'Diminta: $name • $loc'
+          : 'Diminta: $name';
+    }
+    final name = createdByName ?? '-';
+    final loc = createdByLokasi;
+    return loc != null && loc.isNotEmpty ? 'Dari: $name • $loc' : 'Dari: $name';
+  }
+
+  String? get receiverSummary {
+    if (receivedByName != null && receivedByName!.isNotEmpty) {
+      final loc = receivedByLokasi;
+      return loc != null && loc.isNotEmpty
+          ? 'Ke: $receivedByName • $loc'
+          : 'Ke: $receivedByName';
+    }
+    if (status != 'REQUESTED' &&
+        requestedByName != null &&
+        requestedByName!.isNotEmpty) {
+      final loc = requestedByLokasi;
+      return loc != null && loc.isNotEmpty
+          ? 'Permintaan: $requestedByName • $loc'
+          : 'Permintaan: $requestedByName';
+    }
+    return null;
+  }
 
   factory BatchModel.fromJson(Map<String, dynamic> json) => BatchModel(
         id: json['id'] as String,
@@ -201,6 +257,18 @@ class BatchModel {
         sentAt: (json['sent_at'] as String?) ?? '',
         dueAt: (json['due_at'] as String?) ?? '',
         catatan: json['catatan'] as String?,
+        createdByName: json['created_by_name'] as String?,
+        createdByLokasi: json['created_by_lokasi'] as String?,
+        requestedByName: json['requested_by_name'] as String?,
+        requestedByLokasi: json['requested_by_lokasi'] as String?,
+        receivedByName: json['received_by_name'] as String?,
+        receivedByLokasi: json['received_by_lokasi'] as String?,
+        processedByName: json['processed_by_name'] as String?,
+        processedByLokasi: json['processed_by_lokasi'] as String?,
+        returnedByName: json['returned_by_name'] as String?,
+        returnedByLokasi: json['returned_by_lokasi'] as String?,
+        closedByName: json['closed_by_name'] as String?,
+        closedByLokasi: json['closed_by_lokasi'] as String?,
       );
 }
 

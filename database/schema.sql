@@ -604,15 +604,27 @@ SELECT
     jb.due_at,
     jb.catatan,
     jb.created_at,
-    jb.updated_at
+    jb.updated_at,
+
+    -- Tambahan info "siapa & dari mana" (peminta & lokasi tiap aktor)
+    jb.requested_by,
+    jb.requested_at,
+    ureq.name   AS requested_by_name,
+    ureq.lokasi AS requested_by_lokasi,
+    uc.lokasi   AS created_by_lokasi,
+    ur.lokasi   AS received_by_lokasi,
+    up.lokasi   AS processed_by_lokasi,
+    urt.lokasi  AS returned_by_lokasi,
+    ucl.lokasi  AS closed_by_lokasi
 FROM public.job_batches jb
 JOIN public.items ir  ON ir.id  = jb.item_raw_id
 JOIN public.items ifg ON ifg.id = jb.item_fg_id
 JOIN public.users uc  ON uc.id  = jb.created_by
-LEFT JOIN public.users ur  ON ur.id  = jb.received_by
-LEFT JOIN public.users up  ON up.id  = jb.processed_by
-LEFT JOIN public.users urt ON urt.id = jb.returned_by
-LEFT JOIN public.users ucl ON ucl.id = jb.closed_by;
+LEFT JOIN public.users ureq ON ureq.id = jb.requested_by
+LEFT JOIN public.users ur   ON ur.id   = jb.received_by
+LEFT JOIN public.users up   ON up.id   = jb.processed_by
+LEFT JOIN public.users urt  ON urt.id  = jb.returned_by
+LEFT JOIN public.users ucl  ON ucl.id  = jb.closed_by;
 
 COMMENT ON VIEW public.v_qcc_batch_summary IS 'View agregasi KPI QCC: total_raw_terhitung, selisih_raw, yield_pct, lead_time_jam, dan is_overdue.';
 
