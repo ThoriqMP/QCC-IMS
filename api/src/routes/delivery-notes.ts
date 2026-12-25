@@ -27,9 +27,129 @@ const ListDeliveryNotesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 
+const ORIGIN_TYPE_ENUM = z.enum([
+  'REGULER_PRO',
+  'CUSTOMER_RETURN',
+  'REWORK_SORTING',
+  'OTHER',
+]);
+
+export interface ResolvedBoxLotQty {
+  qtyPcs: number;
+  qtyBoxInput: number | null;
+  qtyBoxDecimal: number;
+  lotSizeSnapshot: number;
+  isPartialBox: boolean;
+}
+
+/**
+ * Menghitung & memvalidasi kuantitas berbasis BOX + LOT SIZE di sisi server.
+ * - Mode default (`isPartialBox = false`): wajib kelipatan `lotSize` (dari `qty_box` atau `qty_pcs`).
+ * - Mode pengecualian (`isPartialBox = true`): izinkan `qty_pcs` non-kelipatan, wajib `revisionReason`.
+ */
+export function resolveBoxLotQuantity(params: {
+  lotSize: number;
+  qtyBox?: number | null;
+  qtyPcs?: number | null;
+  isPartialBox?: boolean;
+  revisionReason?: string | null;
+}): ResolvedBoxLotQty {
+  const { lotSize, qtyBox, qtyPcs, isPartialBox = false, revisionReason } = params;
+
+  if (lotSize <= 0 || !Number.isInteger(lotSize)) {
+    throw new AppError('VALIDATION_ERROR', 'Lot Size part tidak valid.', 400);
+  }
+
+  if (isPartialBox) {
+    if (!revisionReason || revisionReason.trim().length < 3) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Alasan wajib diisi (min. 3 karakter) saat mengaktifkan mode box tidak penuh (is_partial_box).',
+        400,
+      );
+    }
+    if (qtyPcs === undefined || qtyPcs === null || qtyPcs <= 0) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Qty Pcs wajib diisi (> 0) pada mode box tidak penuh.',
+        400,
+      );
+    }
+    const exactBoxes = qtyPcs % lotSize === 0 ? qtyPcs / lotSize : null;
+    return {
+      qtyPcs,
+      qtyBoxInput: exactBoxes,
+      qtyBoxDecimal: Number((qtyPcs / lotSize).toFixed(2)),
+      lotSizeSnapshot: lotSize,
+      isPartialBox: true,
+    };
+  }
+
+  // Mode default: berbasis Box penuh & kelipatan Lot Size
+  if (qtyBox !== undefined && qtyBox !== null) {
+    if (!Number.isInteger(qtyBox) || qtyBox <= 0) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Jumlah Box harus bilangan bulat positif (> 0).',
+        400,
+      );
+    }
+    const computedPcs = qtyBox * lotSize;
+    if (qtyPcs !== undefined && qtyPcs !== null && qtyPcs !== computedPcs) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Qty Pcs (${qtyPcs}) tidak sesuai dengan ${qtyBox} Box × ${lotSize} pcs/box (${computedPcs} pcs).`,
+        400,
+      );
+    }
+    return {
+      qtyPcs: computedPcs,
+      qtyBoxInput: qtyBox,
+      qtyBoxDecimal: qtyBox,
+      lotSizeSnapshot: lotSize,
+      isPartialBox: false,
+    };
+  }
+
+  // Kompatibilitas mundur: klien hanya mengirim qty_pcs (wajib kelipatan lot_size)
+  if (qtyPcs !== undefined && qtyPcs !== null) {
+    if (!Number.isInteger(qtyPcs) || qtyPcs <= 0) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Qty Pcs harus bilangan bulat positif (> 0).',
+        400,
+      );
+    }
+    if (qtyPcs % lotSize !== 0) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Qty Pcs (${qtyPcs}) bukan kelipatan Lot Size (${lotSize} pcs/box). Gunakan input Box penuh atau aktifkan mode box tidak penuh.`,
+        400,
+      );
+    }
+    const derivedBoxes = qtyPcs / lotSize;
+    return {
+      qtyPcs,
+      qtyBoxInput: derivedBoxes,
+      qtyBoxDecimal: derivedBoxes,
+      lotSizeSnapshot: lotSize,
+      isPartialBox: false,
+    };
+  }
+
+  throw new AppError(
+    'VALIDATION_ERROR',
+    'Wajib menyertakan qty_box (atau qty_pcs kelipatan Lot Size).',
+    400,
+  );
+}
+
 const InboundItemSchema = z.object({
   part_id: z.string().uuid('part_id wajib UUID valid'),
-  qty_pcs: z.coerce.number().int().positive('Qty Pcs harus > 0'),
+  qty_box: z.coerce.number().int().positive('Jumlah Box harus > 0').optional(),
+  qty_pcs: z.coerce.number().int().positive('Qty Pcs harus > 0').optional(),
+  is_partial_box: z.boolean().default(false),
+  source_lot_ref: z.string().trim().max(100).nullable().optional(),
   original_part_no: z.string().trim().max(60).nullable().optional(),
   original_qty_pcs: z.coerce.number().int().positive().nullable().optional(),
   pallet_note: z.string().trim().max(60).nullable().optional(),
@@ -39,6 +159,7 @@ const InboundItemSchema = z.object({
 
 const CreateInboundSjSchema = z.object({
   sj_no: z.string().trim().min(3, 'Nomor Surat Jalan Masuk wajib diisi').max(80),
+  origin_type: ORIGIN_TYPE_ENUM.default('REGULER_PRO'),
   sj_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   counterparty_name: z
     .string()
@@ -56,9 +177,13 @@ const CreateInboundSjSchema = z.object({
 
 const OutboundItemSchema = z.object({
   part_id: z.string().uuid('part_id wajib UUID valid'),
-  qty_pcs: z.coerce.number().int().positive('Qty Pcs harus > 0'),
+  qty_box: z.coerce.number().int().positive('Jumlah Box harus > 0').optional(),
+  qty_pcs: z.coerce.number().int().positive('Qty Pcs harus > 0').optional(),
+  is_partial_box: z.boolean().default(false),
+  source_lot_ref: z.string().trim().max(100).nullable().optional(),
   pallet_note: z.string().trim().max(60).nullable().optional(),
   remarks: z.string().trim().max(300).nullable().optional(),
+  revision_reason: z.string().trim().max(300).nullable().optional(),
   qa_label_ids: z.array(z.string().uuid()).optional(),
 });
 
@@ -211,17 +336,18 @@ deliveryNoteRoutes.post(
     const user = c.get('user');
     const body = await parseJsonBody(c, CreateInboundSjSchema);
 
-    const hasRevision = body.items.some(
+    const hasRevisionOrPartial = body.items.some(
       (i) =>
+        i.is_partial_box ||
         Boolean(i.original_part_no) ||
         (i.original_qty_pcs !== null &&
           i.original_qty_pcs !== undefined &&
           i.original_qty_pcs !== i.qty_pcs),
     );
-    if (hasRevision && !body.attachment_photo) {
+    if (hasRevisionOrPartial && !body.attachment_photo) {
       throw new AppError(
         'VALIDATION_ERROR',
-        'Foto dokumen Surat Jalan fisik wajib dilampirkan apabila terdapat revisi salah ketik part/kuantitas.',
+        'Foto dokumen Surat Jalan fisik wajib dilampirkan apabila terdapat revisi salah ketik atau box tidak penuh (is_partial_box).',
         400,
       );
     }
@@ -229,15 +355,16 @@ deliveryNoteRoutes.post(
     return executeIdempotent(c, user.id, body, 201, async (tx, idempotencyKey) => {
       const sjDate = body.sj_date ?? new Date().toISOString().slice(0, 10);
 
-      const [dn] = await tx<{ id: string; sj_no: string; status: string }[]>`
+      const [dn] = await tx<{ id: string; sj_no: string; origin_type: string; status: string }[]>`
         INSERT INTO public.delivery_notes (
-          sj_no, direction, sj_date, counterparty_name,
+          sj_no, direction, origin_type, sj_date, counterparty_name,
           vehicle_no, driver_name, total_pallet, status,
           attachment_photo, revision_note,
           created_by, issued_by, issued_at, locked_at, idempotency_key
         ) VALUES (
           ${body.sj_no.toUpperCase()},
           'INBOUND',
+          ${body.origin_type},
           ${sjDate}::date,
           ${body.counterparty_name},
           ${body.vehicle_no ?? null},
@@ -252,10 +379,18 @@ deliveryNoteRoutes.post(
           NOW(),
           ${idempotencyKey}
         )
-        RETURNING id, sj_no, status
+        RETURNING id, sj_no, origin_type, status
       `;
 
       let lineNo = 1;
+      const savedItems: Array<{
+        part_id: string;
+        qty_pcs: number;
+        qty_box_input: number | null;
+        lot_size_snapshot: number;
+        is_partial_box: boolean;
+      }> = [];
+
       for (const item of body.items) {
         const [part] = await tx<{ id: string; lot_size: number; is_active: boolean }[]>`
           SELECT id, lot_size, is_active FROM public.fg_parts WHERE id = ${item.part_id} FOR UPDATE
@@ -264,16 +399,25 @@ deliveryNoteRoutes.post(
           throw new AppError('NOT_FOUND', 'Salah satu Part FG tidak ditemukan atau nonaktif.', 404);
         }
 
-        const qtyBox = Number((item.qty_pcs / part.lot_size).toFixed(2));
+        const resolved = resolveBoxLotQuantity({
+          lotSize: part.lot_size,
+          qtyBox: item.qty_box,
+          qtyPcs: item.qty_pcs,
+          isPartialBox: item.is_partial_box,
+          revisionReason: item.revision_reason ?? body.revision_note,
+        });
+
         await tx`
           INSERT INTO public.delivery_note_items (
             delivery_note_id, part_id, line_no,
+            lot_size_snapshot, qty_box_input, is_partial_box, source_lot_ref,
             original_part_no, original_qty_pcs,
             qty_pcs, qty_box, pallet_note, remarks, revision_reason
           ) VALUES (
             ${dn!.id}, ${item.part_id}, ${lineNo},
+            ${resolved.lotSizeSnapshot}, ${resolved.qtyBoxInput}, ${resolved.isPartialBox}, ${item.source_lot_ref ?? null},
             ${item.original_part_no ?? null}, ${item.original_qty_pcs ?? null},
-            ${item.qty_pcs}, ${qtyBox},
+            ${resolved.qtyPcs}, ${resolved.qtyBoxDecimal},
             ${item.pallet_note ?? null}, ${item.remarks ?? null}, ${item.revision_reason ?? null}
           )
         `;
@@ -283,18 +427,26 @@ deliveryNoteRoutes.post(
             part_id, bucket, qty_pcs_delta, ref_type, ref_id,
             idempotency_key, user_id, catatan, foto_bukti
           ) VALUES (
-            ${item.part_id}, 'BEFORE', ${item.qty_pcs}, 'INBOUND_SJ', ${dn!.id},
+            ${item.part_id}, 'BEFORE', ${resolved.qtyPcs}, 'INBOUND_SJ', ${dn!.id},
             ${`${idempotencyKey}:L${lineNo}`}, ${user.id},
             ${item.revision_reason
-              ? `SJ Masuk ${dn!.sj_no} (Revisi: ${item.revision_reason})`
-              : `SJ Masuk ${dn!.sj_no}`},
+              ? `SJ Masuk ${dn!.sj_no} (${body.origin_type}; Revisi: ${item.revision_reason})`
+              : `SJ Masuk ${dn!.sj_no} (${body.origin_type})`},
             ${body.attachment_photo ?? null}
           )
         `;
+
+        savedItems.push({
+          part_id: item.part_id,
+          qty_pcs: resolved.qtyPcs,
+          qty_box_input: resolved.qtyBoxInput,
+          lot_size_snapshot: resolved.lotSizeSnapshot,
+          is_partial_box: resolved.isPartialBox,
+        });
         lineNo += 1;
       }
 
-      return { data: dn! };
+      return { data: { ...dn!, items: savedItems } };
     });
   },
 );
@@ -334,17 +486,14 @@ deliveryNoteRoutes.post(
             : `SJ${seq}/TRI/PRO/${mon}/${year}`;
       }
 
-      // Validasi saldo AFTER_CEK untuk seluruh item dalam transaksi terkunci
-      const partTotals = new Map<string, number>();
-      for (const item of body.items) {
-        partTotals.set(
-          item.part_id,
-          (partTotals.get(item.part_id) ?? 0) + item.qty_pcs,
-        );
-      }
+      // Kunci seluruh part unik & hitung kuantitas berbasis BOX + LOT SIZE di server
+      const uniquePartIds = Array.from(new Set(body.items.map((i) => i.part_id)));
+      const partInfoMap = new Map<
+        string,
+        { part_name: string; lot_size: number; available: number }
+      >();
 
-      const partLotMap = new Map<string, number>();
-      for (const [partId, reqQty] of partTotals.entries()) {
+      for (const partId of uniquePartIds) {
         const [part] = await tx<{ id: string; part_name: string; lot_size: number; is_active: boolean }[]>`
           SELECT id, part_name, lot_size, is_active
           FROM public.fg_parts
@@ -359,15 +508,42 @@ deliveryNoteRoutes.post(
           FROM public.stock_ledger
           WHERE part_id = ${partId} AND bucket = 'AFTER_CEK'
         `;
-        const available = Number(balRow?.bal ?? 0);
-        if (reqQty > available) {
+        partInfoMap.set(partId, {
+          part_name: part.part_name,
+          lot_size: part.lot_size,
+          available: Number(balRow?.bal ?? 0),
+        });
+      }
+
+      const resolvedLines = body.items.map((item) => {
+        const info = partInfoMap.get(item.part_id)!;
+        const resolved = resolveBoxLotQuantity({
+          lotSize: info.lot_size,
+          qtyBox: item.qty_box,
+          qtyPcs: item.qty_pcs,
+          isPartialBox: item.is_partial_box,
+          revisionReason: item.revision_reason ?? body.revision_note,
+        });
+        return { item, resolved };
+      });
+
+      const partTotals = new Map<string, number>();
+      for (const { item, resolved } of resolvedLines) {
+        partTotals.set(
+          item.part_id,
+          (partTotals.get(item.part_id) ?? 0) + resolved.qtyPcs,
+        );
+      }
+
+      for (const [partId, reqQty] of partTotals.entries()) {
+        const info = partInfoMap.get(partId)!;
+        if (reqQty > info.available) {
           throw new AppError(
             'INSUFFICIENT_STOCK',
-            `Saldo AFTER_CEK untuk ${part.part_name} tidak mencukupi (tersedia ${available} pcs, diminta ${reqQty} pcs).`,
+            `Saldo AFTER_CEK untuk ${info.part_name} tidak mencukupi (tersedia ${info.available} pcs, diminta ${reqQty} pcs).`,
             409,
           );
         }
-        partLotMap.set(partId, part.lot_size);
       }
 
       const [dn] = await tx<{ id: string; sj_no: string; direction: string; status: string }[]>`
@@ -396,17 +572,17 @@ deliveryNoteRoutes.post(
       `;
 
       let lineNo = 1;
-      for (const item of body.items) {
-        const lotSize = partLotMap.get(item.part_id) ?? 1;
-        const qtyBox = Number((item.qty_pcs / lotSize).toFixed(2));
+      for (const { item, resolved } of resolvedLines) {
         const [dni] = await tx<{ id: string }[]>`
           INSERT INTO public.delivery_note_items (
             delivery_note_id, part_id, line_no,
-            qty_pcs, qty_box, pallet_note, remarks
+            lot_size_snapshot, qty_box_input, is_partial_box, source_lot_ref,
+            qty_pcs, qty_box, pallet_note, remarks, revision_reason
           ) VALUES (
             ${dn!.id}, ${item.part_id}, ${lineNo},
-            ${item.qty_pcs}, ${qtyBox},
-            ${item.pallet_note ?? null}, ${item.remarks ?? null}
+            ${resolved.lotSizeSnapshot}, ${resolved.qtyBoxInput}, ${resolved.isPartialBox}, ${item.source_lot_ref ?? null},
+            ${resolved.qtyPcs}, ${resolved.qtyBoxDecimal},
+            ${item.pallet_note ?? null}, ${item.remarks ?? null}, ${item.revision_reason ?? null}
           )
           RETURNING id
         `;
@@ -426,7 +602,7 @@ deliveryNoteRoutes.post(
             part_id, bucket, qty_pcs_delta, ref_type, ref_id,
             idempotency_key, user_id, catatan
           ) VALUES (
-            ${item.part_id}, 'AFTER_CEK', ${-item.qty_pcs}, 'OUTBOUND_SJ', ${dn!.id},
+            ${item.part_id}, 'AFTER_CEK', ${-resolved.qtyPcs}, 'OUTBOUND_SJ', ${dn!.id},
             ${`${idempotencyKey}:L${lineNo}`}, ${user.id},
             ${`SJ Keluar (${body.direction === 'OUTBOUND_REPLACEMENT' ? 'REPLACEMENT' : 'REGULER'}) ${dn!.sj_no}`}
           )

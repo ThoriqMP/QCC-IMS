@@ -12,6 +12,12 @@ export type DeliveryDirection =
   | 'OUTBOUND_REGULER'
   | 'OUTBOUND_REPLACEMENT';
 
+export type OriginType =
+  | 'REGULER_PRO'
+  | 'CUSTOMER_RETURN'
+  | 'REWORK_SORTING'
+  | 'OTHER';
+
 export type DeliveryStatus = 'DRAFT' | 'ISSUED' | 'LOCKED';
 
 export type QaLabelStatus = 'PRINTED' | 'LOADED' | 'VOID';
@@ -159,4 +165,9 @@ export interface DailyPartStockRow {
   last_inbound_at?: string | Date | null;
   last_outbound_at?: string | Date | null;
   last_qc_at?: string | Date | null;
+  before_box_int?: number;
+  before_rem_pcs?: number;
+  after_cek_box_int?: number;
+  after_cek_rem_pcs?: number;
+  total_box_otomatis?: string | number;
 }

@@ -11,8 +11,19 @@ import '../../services/photo_service.dart';
 import '../../theme/app_theme.dart';
 import 'v2_part_picker.dart';
 
+String _fmtInt(int n) {
+  final s = n.toString();
+  final buf = StringBuffer();
+  for (int i = 0; i < s.length; i++) {
+    final pos = s.length - i;
+    buf.write(s[i]);
+    if (pos > 1 && pos % 3 == 1) buf.write('.');
+  }
+  return buf.toString();
+}
+
 /// Layar Surat Jalan Masuk (`INBOUND`) & Surat Jalan Keluar (`REGULER` / `REPLACEMENT`).
-/// Form dibuat sebagai halaman penuh agar lega, rapi, dan error validasi selalu terlihat jelas.
+/// v2.2: Input utama berbasis BOX + LOT SIZE otomatis & multi-item pada SJ Masuk dan SJ Keluar.
 class DeliveryNotesScreen extends StatefulWidget {
   const DeliveryNotesScreen({
     super.key,
@@ -133,7 +144,7 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
               ),
               const SizedBox(height: 2),
               const Text(
-                'Catat penerimaan barang masuk & terbitkan Surat Jalan keluar',
+                'Input berbasis Box × Lot Size otomatis (multi-item)',
                 style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
               ),
               const SizedBox(height: 14),
@@ -170,7 +181,7 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
                                     ),
                                   ),
                                   Text(
-                                    'Tambah BEFORE',
+                                    'Multi-item Box',
                                     style: TextStyle(
                                       fontSize: 11,
                                       color: AppColors.textMuted,
@@ -347,7 +358,7 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                '${dn.itemCount} item • ${dn.totalPcs} pcs (${dn.totalBox.toStringAsFixed(1)} box)',
+                                '${dn.itemCount} item • ${_fmtInt(dn.totalPcs)} pcs (${dn.totalBox.toStringAsFixed(1)} box)',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 12.5,
@@ -377,7 +388,7 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
   }
 }
 
-/// Membuka halaman penuh Registrasi Surat Jalan Masuk (`INBOUND`).
+/// Membuka halaman penuh Registrasi Surat Jalan Masuk (`INBOUND` — multi-item BOX + LOT SIZE).
 Future<void> showCreateInboundSjSheet(
   BuildContext context, {
   required ApiClient api,
@@ -401,6 +412,42 @@ Future<void> showCreateInboundSjSheet(
   );
 }
 
+class _InboundLine {
+  _InboundLine({required this.part})
+      : boxCtrl = TextEditingController(text: '1'),
+        pcsCtrl = TextEditingController(text: '${part.lotSize}'),
+        lotRefCtrl = TextEditingController(),
+        origQtyCtrl = TextEditingController(),
+        reasonCtrl = TextEditingController();
+
+  FgPartModel part;
+  final TextEditingController boxCtrl;
+  final TextEditingController pcsCtrl;
+  final TextEditingController lotRefCtrl;
+  final TextEditingController origQtyCtrl;
+  final TextEditingController reasonCtrl;
+  bool isPartialBox = false;
+  bool hasRevision = false;
+
+  int get resolvedPcs {
+    if (isPartialBox) return int.tryParse(pcsCtrl.text) ?? 0;
+    return (int.tryParse(boxCtrl.text) ?? 0) * part.lotSize;
+  }
+
+  double get resolvedBox {
+    if (isPartialBox) return resolvedPcs / part.lotSize;
+    return (int.tryParse(boxCtrl.text) ?? 0).toDouble();
+  }
+
+  void dispose() {
+    boxCtrl.dispose();
+    pcsCtrl.dispose();
+    lotRefCtrl.dispose();
+    origQtyCtrl.dispose();
+    reasonCtrl.dispose();
+  }
+}
+
 class _InboundSjPage extends StatefulWidget {
   const _InboundSjPage({required this.api, required this.parts});
 
@@ -414,49 +461,123 @@ class _InboundSjPage extends StatefulWidget {
 class _InboundSjPageState extends State<_InboundSjPage> {
   final _sjNoCtrl = TextEditingController();
   final _palletCtrl = TextEditingController(text: '0');
-  late TextEditingController _qtyCtrl;
-  final _origQtyCtrl = TextEditingController();
-  final _revReasonCtrl = TextEditingController();
-  late FgPartModel _selectedPart;
-  bool _hasRevision = false;
+  String _originType = 'REGULER_PRO';
+  late List<_InboundLine> _lines;
   PreparedEvidencePhoto? _photo;
   final _photoService = PhotoService();
   bool _submitting = false;
   String? _inlineError;
   final String _idempotencyKey = const Uuid().v4();
 
+  static const _originOptions = [
+    ('REGULER_PRO', 'Reguler Progress'),
+    ('CUSTOMER_RETURN', 'Return Customer'),
+    ('REWORK_SORTING', 'Rework / Sortir'),
+    ('OTHER', 'Lainnya'),
+  ];
+
   @override
   void initState() {
     super.initState();
-    _selectedPart = widget.parts.first;
-    _qtyCtrl = TextEditingController(text: '${_selectedPart.lotSize}');
+    _lines = [_InboundLine(part: widget.parts.first)];
   }
 
   @override
   void dispose() {
     _sjNoCtrl.dispose();
     _palletCtrl.dispose();
-    _qtyCtrl.dispose();
-    _origQtyCtrl.dispose();
-    _revReasonCtrl.dispose();
+    for (final l in _lines) {
+      l.dispose();
+    }
     super.dispose();
+  }
+
+  Future<void> _addLine() async {
+    final usedIds = _lines.map((e) => e.part.id).toSet();
+    final remaining =
+        widget.parts.where((p) => !usedIds.contains(p.id)).toList();
+    final pool = remaining.isNotEmpty ? remaining : widget.parts;
+    final picked = await pickMasterPartCard(
+      context,
+      title: 'Tambah Part ke SJ Masuk',
+      items: pool,
+      selectedPartId: pool.first.id,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _lines.add(_InboundLine(part: picked));
+        _inlineError = null;
+      });
+    }
   }
 
   Future<void> _submit() async {
     final sjNo = _sjNoCtrl.text.trim();
-    final qty = int.tryParse(_qtyCtrl.text) ?? 0;
     if (sjNo.length < 3) {
       setState(() => _inlineError = 'Nomor Surat Jalan Masuk wajib diisi.');
       return;
     }
-    if (qty <= 0) {
-      setState(() => _inlineError = 'Qty Fisik Masuk harus lebih dari 0 pcs.');
-      return;
+
+    bool needsPhoto = false;
+    final payloadItems = <Map<String, dynamic>>[];
+
+    for (int i = 0; i < _lines.length; i++) {
+      final l = _lines[i];
+      if (l.isPartialBox) {
+        needsPhoto = true;
+        final pcs = int.tryParse(l.pcsCtrl.text) ?? 0;
+        if (pcs <= 0) {
+          setState(
+            () => _inlineError =
+                'Item #${i + 1} (${l.part.partName}): Qty Pcs manual wajib > 0.',
+          );
+          return;
+        }
+        if (l.reasonCtrl.text.trim().length < 3) {
+          setState(
+            () => _inlineError =
+                'Item #${i + 1} (${l.part.partName}): Alasan wajib diisi untuk box tidak penuh.',
+          );
+          return;
+        }
+        payloadItems.add({
+          'part_id': l.part.id,
+          'qty_pcs': pcs,
+          'is_partial_box': true,
+          if (l.lotRefCtrl.text.trim().isNotEmpty)
+            'source_lot_ref': l.lotRefCtrl.text.trim(),
+          if (l.hasRevision && int.tryParse(l.origQtyCtrl.text) != null)
+            'original_qty_pcs': int.parse(l.origQtyCtrl.text),
+          'revision_reason': l.reasonCtrl.text.trim(),
+        });
+      } else {
+        final boxes = int.tryParse(l.boxCtrl.text) ?? 0;
+        if (boxes <= 0) {
+          setState(
+            () => _inlineError =
+                'Item #${i + 1} (${l.part.partName}): Jumlah Box wajib bilangan bulat > 0.',
+          );
+          return;
+        }
+        if (l.hasRevision) needsPhoto = true;
+        payloadItems.add({
+          'part_id': l.part.id,
+          'qty_box': boxes,
+          'is_partial_box': false,
+          if (l.lotRefCtrl.text.trim().isNotEmpty)
+            'source_lot_ref': l.lotRefCtrl.text.trim(),
+          if (l.hasRevision && int.tryParse(l.origQtyCtrl.text) != null)
+            'original_qty_pcs': int.parse(l.origQtyCtrl.text),
+          if (l.reasonCtrl.text.trim().isNotEmpty)
+            'revision_reason': l.reasonCtrl.text.trim(),
+        });
+      }
     }
-    if (_hasRevision && _photo == null) {
+
+    if (needsPhoto && _photo == null) {
       setState(
         () => _inlineError =
-            'Foto dokumen SJ fisik WAJIB dilampirkan jika ada revisi salah ketik.',
+            'Foto dokumen SJ fisik WAJIB dilampirkan untuk box tidak penuh atau revisi salah ketik.',
       );
       return;
     }
@@ -478,28 +599,20 @@ class _InboundSjPageState extends State<_InboundSjPage> {
         '/api/delivery-notes/inbound',
         {
           'sj_no': sjNo,
+          'origin_type': _originType,
           'total_pallet': int.tryParse(_palletCtrl.text) ?? 0,
           if (photoPath != null) 'attachment_photo': photoPath,
-          if (_revReasonCtrl.text.trim().isNotEmpty)
-            'revision_note': _revReasonCtrl.text.trim(),
-          'items': [
-            {
-              'part_id': _selectedPart.id,
-              'qty_pcs': qty,
-              if (_hasRevision && int.tryParse(_origQtyCtrl.text) != null)
-                'original_qty_pcs': int.parse(_origQtyCtrl.text),
-              if (_hasRevision && _revReasonCtrl.text.trim().isNotEmpty)
-                'revision_reason': _revReasonCtrl.text.trim(),
-            }
-          ],
+          'items': payloadItems,
         },
         idempotencyKey: _idempotencyKey,
       );
       if (!mounted) return;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('SJ Masuk tercatat & saldo BEFORE bertambah.'),
+        SnackBar(
+          content: Text(
+            'SJ Masuk (${_lines.length} item) tercatat & saldo BEFORE bertambah.',
+          ),
         ),
       );
     } on ApiException catch (e) {
@@ -511,6 +624,10 @@ class _InboundSjPageState extends State<_InboundSjPage> {
 
   @override
   Widget build(BuildContext context) {
+    final totalPcs = _lines.fold<int>(0, (s, l) => s + l.resolvedPcs);
+    final totalBox = _lines.fold<double>(0, (s, l) => s + l.resolvedBox);
+    final anyNeedPhoto = _lines.any((l) => l.isPartialBox || l.hasRevision);
+
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(title: const Text('Catat Surat Jalan Masuk')),
@@ -520,8 +637,9 @@ class _InboundSjPageState extends State<_InboundSjPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
               children: [
+                // 1. Identitas SJ & Palet
                 const Text(
-                  '1. Identitas Surat Jalan',
+                  '1. Identitas Surat Jalan Masuk',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -532,126 +650,336 @@ class _InboundSjPageState extends State<_InboundSjPage> {
                 SoftCard(
                   padding: const EdgeInsets.all(14),
                   radius: 18,
-                  child: TextField(
-                    controller: _sjNoCtrl,
-                    textCapitalization: TextCapitalization.characters,
-                    onChanged: (_) => setState(() => _inlineError = null),
-                    decoration: const InputDecoration(
-                      labelText: 'No. Surat Jalan (cth: 078/PRO/DMIA/DEC/2026)',
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                PartSelectionCard(
-                  label: '2. Pilih Part FG Masuk (→ Saldo BEFORE)',
-                  code: _selectedPart.internalCode,
-                  partName: _selectedPart.partName,
-                  partNo: _selectedPart.partNo,
-                  badgeText: 'Lot ${_selectedPart.lotSize} pcs/box',
-                  onTap: () async {
-                    final picked = await pickMasterPartCard(
-                      context,
-                      title: 'Pilih Part FG Masuk',
-                      items: widget.parts,
-                      selectedPartId: _selectedPart.id,
-                    );
-                    if (picked != null) {
-                      setState(() {
-                        _selectedPart = picked;
-                        _qtyCtrl.text = '${picked.lotSize}';
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  '3. Kuantitas Fisik Masuk',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SoftCard(
-                  padding: const EdgeInsets.all(14),
-                  radius: 18,
-                  child: Row(
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _qtyCtrl,
-                          keyboardType: TextInputType.number,
-                          onChanged: (_) => setState(() => _inlineError = null),
-                          decoration: const InputDecoration(
-                            labelText: 'Qty Fisik (Pcs)',
-                            isDense: true,
-                          ),
+                      TextField(
+                        controller: _sjNoCtrl,
+                        textCapitalization: TextCapitalization.characters,
+                        onChanged: (_) => setState(() => _inlineError = null),
+                        decoration: const InputDecoration(
+                          labelText:
+                              'No. Surat Jalan (cth: 078/PRO/DMIA/DEC/2026)',
+                          isDense: true,
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _palletCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Total Palet',
-                            isDense: true,
-                          ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _palletCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Total Palet',
+                          isDense: true,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-                SoftCard(
-                  padding: const EdgeInsets.all(14),
-                  radius: 18,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          'Ada coretan revisi salah ketik pada SJ fisik?',
+                const SizedBox(height: 16),
+
+                // 2. Asal Barang (Card Grid)
+                const Text(
+                  '2. Asal Barang Masuk',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _originOptions.map((opt) {
+                    final selected = _originType == opt.$1;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => setState(() => _originType = opt.$1),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected ? AppColors.emerald : AppColors.card,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: selected
+                                ? AppColors.emerald
+                                : AppColors.borderSoft,
+                          ),
+                        ),
+                        child: Text(
+                          opt.$2,
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
+                            color: selected ? Colors.white : AppColors.textDark,
                           ),
                         ),
-                        value: _hasRevision,
-                        onChanged: (v) => setState(() {
-                          _hasRevision = v;
-                          _inlineError = null;
-                        }),
                       ),
-                      if (_hasRevision) ...[
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: _origQtyCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText:
-                                'Qty Awal di Kertas SJ (Sebelum Dicoret)',
-                            isDense: true,
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+
+                // 3. Multi-Item Daftar Part Masuk (Input Utama: Jumlah Box)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '3. Daftar Part Masuk (${_lines.length} item)',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: _addLine,
+                      icon: const Icon(Icons.add_rounded, size: 17),
+                      label: const Text('Tambah Part'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ...List.generate(_lines.length, (idx) {
+                  final line = _lines[idx];
+                  final pcsPreview = line.resolvedPcs;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: SoftCard(
+                      padding: const EdgeInsets.all(14),
+                      radius: 18,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: PartSelectionCard(
+                                  label: 'Item #${idx + 1}',
+                                  code: line.part.internalCode,
+                                  partName: line.part.partName,
+                                  partNo: line.part.partNo,
+                                  badgeText:
+                                      'Lot Size: ${line.part.lotSize} pcs/box',
+                                  onTap: () async {
+                                    final picked = await pickMasterPartCard(
+                                      context,
+                                      title: 'Pilih Part Masuk #${idx + 1}',
+                                      items: widget.parts,
+                                      selectedPartId: line.part.id,
+                                    );
+                                    if (picked != null) {
+                                      setState(() {
+                                        line.part = picked;
+                                        line.pcsCtrl.text = '${picked.lotSize}';
+                                        _inlineError = null;
+                                      });
+                                    }
+                                  },
+                                ),
+                              ),
+                              if (_lines.length > 1)
+                                IconButton(
+                                  onPressed: () {
+                                    setState(() {
+                                      final removed = _lines.removeAt(idx);
+                                      removed.dispose();
+                                    });
+                                  },
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: AppColors.danger,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+
+                          // Input Utama: Jumlah Box (atau Pcs Manual jika partial ON)
+                          if (!line.isPartialBox)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: line.boxCtrl,
+                                    keyboardType: TextInputType.number,
+                                    onChanged: (_) =>
+                                        setState(() => _inlineError = null),
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Jumlah Box',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 11,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.emeraldSoft,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    '= ${_fmtInt(pcsPreview)} pcs',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                      color: AppColors.emerald,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            TextField(
+                              controller: line.pcsCtrl,
+                              keyboardType: TextInputType.number,
+                              onChanged: (_) =>
+                                  setState(() => _inlineError = null),
+                              decoration: InputDecoration(
+                                labelText:
+                                    'Qty Pcs Manual (Lot ${line.part.lotSize} pcs/box)',
+                                isDense: true,
+                              ),
+                            ),
+
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: line.lotRefCtrl,
+                            decoration: const InputDecoration(
+                              labelText:
+                                  'Lot / Cavity Asal (Opsional, cth: #4)',
+                              isDense: true,
+                            ),
+                          ),
+                          SwitchListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text(
+                              'Box tidak penuh / input pcs manual',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            value: line.isPartialBox,
+                            onChanged: (v) => setState(() {
+                              line.isPartialBox = v;
+                              if (v) {
+                                line.pcsCtrl.text =
+                                    '${(int.tryParse(line.boxCtrl.text) ?? 1) * line.part.lotSize}';
+                              }
+                              _inlineError = null;
+                            }),
+                          ),
+                          SwitchListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text(
+                              'Ada coretan revisi salah ketik SJ fisik',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            value: line.hasRevision,
+                            onChanged: (v) => setState(() {
+                              line.hasRevision = v;
+                              _inlineError = null;
+                            }),
+                          ),
+                          if (line.isPartialBox || line.hasRevision) ...[
+                            if (line.hasRevision) ...[
+                              TextField(
+                                controller: line.origQtyCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText:
+                                      'Qty Awal di Kertas SJ (Sebelum Dicoret)',
+                                  isDense: true,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            TextField(
+                              controller: line.reasonCtrl,
+                              onChanged: (_) =>
+                                  setState(() => _inlineError = null),
+                              decoration: const InputDecoration(
+                                labelText:
+                                    'Alasan Wajib (Box tidak penuh / Salah ketik)',
+                                isDense: true,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+
+                // Ringkasan Total SJ Masuk
+                SoftCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  radius: 14,
+                  color: AppColors.emeraldSoft,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Total SJ Masuk',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                          color: AppColors.emerald,
+                        ),
+                      ),
+                      Text(
+                        '${_lines.length} item • ${totalBox.toStringAsFixed(1)} Box (${_fmtInt(totalPcs)} pcs)',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                          color: AppColors.emerald,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                if (anyNeedPhoto) ...[
+                  const SizedBox(height: 14),
+                  SoftCard(
+                    padding: const EdgeInsets.all(14),
+                    radius: 18,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Foto Dokumen SJ Fisik (WAJIB untuk revisi / box tidak penuh)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.danger,
                           ),
                         ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _revReasonCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Alasan Revisi (cth: Salah ketik admin)',
-                            isDense: true,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         if (_photo != null) ...[
                           ClipRRect(
                             borderRadius: BorderRadius.circular(12),
                             child: Image.memory(
                               _photo!.bytes,
-                              height: 140,
+                              height: 130,
                               fit: BoxFit.cover,
                             ),
                           ),
@@ -672,14 +1000,14 @@ class _InboundSjPageState extends State<_InboundSjPage> {
                           icon: const Icon(Icons.camera_alt_rounded),
                           label: Text(
                             _photo == null
-                                ? 'Ambil Foto SJ Fisik (Wajib)'
+                                ? 'Ambil Foto SJ Fisik'
                                 : 'Ganti Foto SJ (${_photo!.sizeKb} KB)',
                           ),
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -733,13 +1061,35 @@ class _OutboundSjPage extends StatefulWidget {
 }
 
 class _OutboundLine {
-  _OutboundLine({required this.part, required int initialQty})
-      : qtyCtrl = TextEditingController(text: '$initialQty');
+  _OutboundLine({required this.part})
+      : boxCtrl = TextEditingController(
+          text: '${part.afterCekBoxInt > 0 ? part.afterCekBoxInt : 1}',
+        ),
+        pcsCtrl = TextEditingController(text: '${part.afterCekPcs}'),
+        reasonCtrl = TextEditingController(),
+        isPartialBox = part.afterCekBoxInt == 0;
 
   DailyPartStockModel part;
-  final TextEditingController qtyCtrl;
+  final TextEditingController boxCtrl;
+  final TextEditingController pcsCtrl;
+  final TextEditingController reasonCtrl;
+  bool isPartialBox;
 
-  void dispose() => qtyCtrl.dispose();
+  int get resolvedPcs {
+    if (isPartialBox) return int.tryParse(pcsCtrl.text) ?? 0;
+    return (int.tryParse(boxCtrl.text) ?? 0) * part.lotSize;
+  }
+
+  double get resolvedBox {
+    if (isPartialBox) return resolvedPcs / part.lotSize;
+    return (int.tryParse(boxCtrl.text) ?? 0).toDouble();
+  }
+
+  void dispose() {
+    boxCtrl.dispose();
+    pcsCtrl.dispose();
+    reasonCtrl.dispose();
+  }
 }
 
 class _OutboundSjPageState extends State<_OutboundSjPage> {
@@ -756,8 +1106,7 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
   @override
   void initState() {
     super.initState();
-    final first = widget.readyParts.first;
-    _lines = [_OutboundLine(part: first, initialQty: first.afterCekPcs)];
+    _lines = [_OutboundLine(part: widget.readyParts.first)];
   }
 
   @override
@@ -787,11 +1136,11 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
       title: 'Tambah Part ke Surat Jalan Keluar',
       items: remaining,
       selectedPartId: remaining.first.partId,
-      badgeBuilder: (p) => '${p.afterCekPcs} pcs',
+      badgeBuilder: (p) => '${p.afterCekBoxInt} Box',
     );
     if (picked != null && mounted) {
       setState(() {
-        _lines.add(_OutboundLine(part: picked, initialQty: picked.afterCekPcs));
+        _lines.add(_OutboundLine(part: picked));
         _inlineError = null;
       });
     }
@@ -814,15 +1163,44 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
 
     final payloadItems = <Map<String, dynamic>>[];
     for (final l in _lines) {
-      final qty = int.tryParse(l.qtyCtrl.text) ?? 0;
-      if (qty <= 0 || qty > l.part.afterCekPcs) {
-        setState(
-          () => _inlineError =
-              'Qty untuk ${l.part.partName} harus antara 1 s.d. ${l.part.afterCekPcs} pcs.',
-        );
-        return;
+      if (l.isPartialBox) {
+        final pcs = int.tryParse(l.pcsCtrl.text) ?? 0;
+        if (pcs <= 0 || pcs > l.part.afterCekPcs) {
+          setState(
+            () => _inlineError =
+                'Qty ${l.part.partName} harus antara 1 s.d. ${l.part.afterCekPcs} pcs.',
+          );
+          return;
+        }
+        if (l.reasonCtrl.text.trim().length < 3) {
+          setState(
+            () => _inlineError =
+                'Alasan wajib diisi untuk box tidak penuh pada ${l.part.partName}.',
+          );
+          return;
+        }
+        payloadItems.add({
+          'part_id': l.part.partId,
+          'qty_pcs': pcs,
+          'is_partial_box': true,
+          'revision_reason': l.reasonCtrl.text.trim(),
+        });
+      } else {
+        final boxes = int.tryParse(l.boxCtrl.text) ?? 0;
+        final pcs = boxes * l.part.lotSize;
+        if (boxes <= 0 || pcs > l.part.afterCekPcs) {
+          setState(
+            () => _inlineError =
+                'Jumlah Box ${l.part.partName} harus 1 s.d. ${l.part.afterCekBoxInt} Box (Ready: ${l.part.afterCekPcs} pcs).',
+          );
+          return;
+        }
+        payloadItems.add({
+          'part_id': l.part.partId,
+          'qty_box': boxes,
+          'is_partial_box': false,
+        });
       }
-      payloadItems.add({'part_id': l.part.partId, 'qty_pcs': qty});
     }
 
     setState(() {
@@ -863,14 +1241,8 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
 
   @override
   Widget build(BuildContext context) {
-    final totalPcs = _lines.fold<int>(
-      0,
-      (sum, l) => sum + (int.tryParse(l.qtyCtrl.text) ?? 0),
-    );
-    final totalBox = _lines.fold<double>(
-      0,
-      (sum, l) => sum + ((int.tryParse(l.qtyCtrl.text) ?? 0) / l.part.lotSize),
-    );
+    final totalPcs = _lines.fold<int>(0, (s, l) => s + l.resolvedPcs);
+    final totalBox = _lines.fold<double>(0, (s, l) => s + l.resolvedBox);
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -962,7 +1334,7 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
                 ),
                 const SizedBox(height: 16),
 
-                // 2. Daftar Multi-Item Part FG
+                // 2. Multi-Item Daftar Part Dikirim (Input Utama: Jumlah Box)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -984,8 +1356,7 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
                 const SizedBox(height: 8),
                 ...List.generate(_lines.length, (idx) {
                   final line = _lines[idx];
-                  final q = int.tryParse(line.qtyCtrl.text) ?? 0;
-                  final boxVal = (q / line.part.lotSize).toStringAsFixed(1);
+                  final pcsPreview = line.resolvedPcs;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: SoftCard(
@@ -1003,7 +1374,7 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
                                   partName: line.part.partName,
                                   partNo: line.part.partNo,
                                   badgeText:
-                                      'Ready: ${line.part.afterCekPcs} pcs',
+                                      'Ready: ${line.part.afterCekBoxSummary} • Lot ${line.part.lotSize}',
                                   badgeColor: AppColors.amber,
                                   badgeBg: AppColors.amberSoft,
                                   onTap: () async {
@@ -1013,12 +1384,16 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
                                       items: widget.readyParts,
                                       selectedPartId: line.part.partId,
                                       badgeBuilder: (p) =>
-                                          '${p.afterCekPcs} pcs',
+                                          '${p.afterCekBoxInt} Box',
                                     );
                                     if (picked != null) {
                                       setState(() {
                                         line.part = picked;
-                                        line.qtyCtrl.text =
+                                        line.isPartialBox =
+                                            picked.afterCekBoxInt == 0;
+                                        line.boxCtrl.text =
+                                            '${picked.afterCekBoxInt > 0 ? picked.afterCekBoxInt : 1}';
+                                        line.pcsCtrl.text =
                                             '${picked.afterCekPcs}';
                                         _inlineError = null;
                                       });
@@ -1042,41 +1417,85 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
                             ],
                           ),
                           const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: line.qtyCtrl,
-                                  keyboardType: TextInputType.number,
-                                  onChanged: (_) =>
-                                      setState(() => _inlineError = null),
-                                  decoration: InputDecoration(
-                                    labelText:
-                                        'Qty Kirim (maks ${line.part.afterCekPcs})',
-                                    isDense: true,
+                          if (!line.isPartialBox)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: line.boxCtrl,
+                                    keyboardType: TextInputType.number,
+                                    onChanged: (_) =>
+                                        setState(() => _inlineError = null),
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                    decoration: InputDecoration(
+                                      labelText:
+                                          'Jumlah Box (maks ${line.part.afterCekBoxInt})',
+                                      isDense: true,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 11,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.bg,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  '$boxVal Box',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12.5,
-                                    color: AppColors.textDark,
+                                const SizedBox(width: 10),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 11,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.amberSoft,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    '= ${_fmtInt(pcsPreview)} pcs',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                      color: AppColors.amber,
+                                    ),
                                   ),
                                 ),
+                              ],
+                            )
+                          else ...[
+                            TextField(
+                              controller: line.pcsCtrl,
+                              keyboardType: TextInputType.number,
+                              onChanged: (_) =>
+                                  setState(() => _inlineError = null),
+                              decoration: InputDecoration(
+                                labelText:
+                                    'Qty Pcs Manual (maks ${line.part.afterCekPcs})',
+                                isDense: true,
                               ),
-                            ],
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: line.reasonCtrl,
+                              onChanged: (_) =>
+                                  setState(() => _inlineError = null),
+                              decoration: const InputDecoration(
+                                labelText: 'Alasan Box Tidak Penuh (Wajib)',
+                                isDense: true,
+                              ),
+                            ),
+                          ],
+                          SwitchListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text(
+                              'Box tidak penuh / input pcs manual',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            value: line.isPartialBox,
+                            onChanged: (v) => setState(() {
+                              line.isPartialBox = v;
+                              _inlineError = null;
+                            }),
                           ),
                         ],
                       ),
@@ -1088,7 +1507,7 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
                 SoftCard(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 10,
+                    vertical: 11,
                   ),
                   radius: 14,
                   color: AppColors.emeraldSoft,
@@ -1104,7 +1523,7 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
                         ),
                       ),
                       Text(
-                        '${_lines.length} item • $totalPcs pcs (${totalBox.toStringAsFixed(1)} box)',
+                        '${_lines.length} item • ${totalBox.toStringAsFixed(1)} Box (${_fmtInt(totalPcs)} pcs)',
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 12.5,

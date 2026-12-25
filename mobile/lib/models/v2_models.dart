@@ -91,6 +91,11 @@ class DailyPartStockModel {
     this.lastInboundAt,
     this.lastOutboundAt,
     this.lastQcAt,
+    required this.beforeBoxInt,
+    required this.beforeRemPcs,
+    required this.afterCekBoxInt,
+    required this.afterCekRemPcs,
+    required this.totalBoxOtomatis,
   });
 
   final String partId;
@@ -119,6 +124,26 @@ class DailyPartStockModel {
   final String? lastInboundAt;
   final String? lastOutboundAt;
   final String? lastQcAt;
+  final int beforeBoxInt;
+  final int beforeRemPcs;
+  final int afterCekBoxInt;
+  final int afterCekRemPcs;
+  final double totalBoxOtomatis;
+
+  /// Format ringkas saldo BEFORE: "X Box (Y pcs)" atau "X Box + Z pcs (Y pcs)"
+  String get beforeBoxSummary {
+    if (beforeRemPcs > 0) {
+      return '$beforeBoxInt Box + $beforeRemPcs pcs ($beforePcs pcs)';
+    }
+    return '$beforeBoxInt Box ($beforePcs pcs)';
+  }
+
+  String get afterCekBoxSummary {
+    if (afterCekRemPcs > 0) {
+      return '$afterCekBoxInt Box + $afterCekRemPcs pcs ($afterCekPcs pcs)';
+    }
+    return '$afterCekBoxInt Box ($afterCekPcs pcs)';
+  }
 
   factory DailyPartStockModel.fromJson(Map<String, dynamic> json) =>
       DailyPartStockModel(
@@ -148,6 +173,25 @@ class DailyPartStockModel {
         lastInboundAt: json['last_inbound_at']?.toString(),
         lastOutboundAt: json['last_outbound_at']?.toString(),
         lastQcAt: json['last_qc_at']?.toString(),
+        beforeBoxInt: _asInt(
+          json['before_box_int'],
+          _asInt(json['before_pcs'], 0) ~/ _asInt(json['lot_size'], 40),
+        ),
+        beforeRemPcs: _asInt(
+          json['before_rem_pcs'],
+          _asInt(json['before_pcs'], 0) % _asInt(json['lot_size'], 40),
+        ),
+        afterCekBoxInt: _asInt(
+          json['after_cek_box_int'],
+          _asInt(json['after_cek_pcs'], 0) ~/ _asInt(json['lot_size'], 40),
+        ),
+        afterCekRemPcs: _asInt(
+          json['after_cek_rem_pcs'],
+          _asInt(json['after_cek_pcs'], 0) % _asInt(json['lot_size'], 40),
+        ),
+        totalBoxOtomatis: _asDouble(
+          json['total_box_otomatis'] ?? json['qty_box_otomatis'],
+        ),
       );
 }
 
@@ -199,6 +243,7 @@ class DeliveryNoteModel {
     required this.id,
     required this.sjNo,
     required this.direction,
+    this.originType,
     required this.sjDate,
     required this.counterpartyName,
     this.transporterCompany,
@@ -217,6 +262,8 @@ class DeliveryNoteModel {
   final String id;
   final String sjNo;
   final String direction; // INBOUND | OUTBOUND_REGULER | OUTBOUND_REPLACEMENT
+  final String?
+      originType; // REGULER_PRO | CUSTOMER_RETURN | REWORK_SORTING | OTHER
   final String sjDate;
   final String counterpartyName;
   final String? transporterCompany;
@@ -236,6 +283,7 @@ class DeliveryNoteModel {
         id: json['id'] as String,
         sjNo: json['sj_no'] as String,
         direction: json['direction'] as String,
+        originType: json['origin_type'] as String?,
         sjDate: (json['sj_date'] ?? '').toString().split('T').first,
         counterpartyName: (json['counterparty_name'] as String?) ?? '-',
         transporterCompany: json['transporter_company'] as String?,
@@ -356,6 +404,7 @@ class PartDeliveryHistoryModel {
     required this.id,
     required this.sjNo,
     required this.direction,
+    this.originType,
     required this.sjDate,
     required this.counterpartyName,
     this.transporterCompany,
@@ -368,6 +417,7 @@ class PartDeliveryHistoryModel {
   final String id;
   final String sjNo;
   final String direction;
+  final String? originType;
   final String sjDate;
   final String counterpartyName;
   final String? transporterCompany;

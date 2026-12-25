@@ -60,10 +60,10 @@ async function getLockedBucketBalance(
   tx: SqlTransaction,
   partId: string,
   bucket: StockBucket,
-): Promise<number> {
+): Promise<{ bal: number; lotSize: number }> {
   // Kunci baris master fg_parts agar pembacaan & pemotongan saldo atomik (anti race-condition)
-  const parts = await tx<{ id: string; is_active: boolean }[]>`
-    SELECT id, is_active FROM public.fg_parts WHERE id = ${partId} FOR UPDATE
+  const parts = await tx<{ id: string; lot_size: number; is_active: boolean }[]>`
+    SELECT id, lot_size, is_active FROM public.fg_parts WHERE id = ${partId} FOR UPDATE
   `;
   if (!parts[0] || !parts[0].is_active) {
     throw new AppError('NOT_FOUND', 'Part FG tidak ditemukan atau nonaktif.', 404);
@@ -73,7 +73,7 @@ async function getLockedBucketBalance(
     FROM public.stock_ledger
     WHERE part_id = ${partId} AND bucket = ${bucket}
   `;
-  return Number(rows[0]?.bal ?? 0);
+  return { bal: Number(rows[0]?.bal ?? 0), lotSize: parts[0].lot_size };
 }
 
 qcInspectionRoutes.get('/', async (c) => {
@@ -149,7 +149,11 @@ qcInspectionRoutes.post(
       body.qty_ok + body.qty_pending + body.qty_ng + body.qty_hatsu;
 
     return executeIdempotent(c, user.id, body, 201, async (tx, idempotencyKey) => {
-      const beforeBal = await getLockedBucketBalance(tx, body.part_id, 'BEFORE');
+      const { bal: beforeBal, lotSize } = await getLockedBucketBalance(
+        tx,
+        body.part_id,
+        'BEFORE',
+      );
       if (qtyChecked > beforeBal) {
         throw new AppError(
           'INSUFFICIENT_STOCK',
@@ -232,6 +236,7 @@ qcInspectionRoutes.post(
         `;
       }
 
+      const remainingBefore = beforeBal - qtyChecked;
       return {
         data: {
           id: insp.id,
@@ -241,6 +246,10 @@ qcInspectionRoutes.post(
           qty_pending: body.qty_pending,
           qty_ng: body.qty_ng,
           qty_hatsu: body.qty_hatsu,
+          lot_size: lotSize,
+          ok_full_box: Math.floor(body.qty_ok / lotSize),
+          ok_remainder_pcs: body.qty_ok % lotSize,
+          before_box: Number((remainingBefore / lotSize).toFixed(2)),
         },
       };
     });
@@ -262,7 +271,7 @@ qcInspectionRoutes.post(
       body.qty_to_after_cek + body.qty_to_before + body.qty_to_ng;
 
     return executeIdempotent(c, user.id, body, 200, async (tx, idempotencyKey) => {
-      const sourceBal = await getLockedBucketBalance(
+      const { bal: sourceBal } = await getLockedBucketBalance(
         tx,
         body.part_id,
         body.source_bucket,

@@ -247,14 +247,14 @@ class _QcInspectionPageState extends State<_QcInspectionPage> {
                   code: _selectedPart.internalCode,
                   partName: _selectedPart.partName,
                   partNo: _selectedPart.partNo,
-                  badgeText: 'BEFORE: ${_selectedPart.beforePcs} pcs',
+                  badgeText: 'BEFORE: ${_selectedPart.beforeBoxSummary}',
                   onTap: () async {
                     final picked = await pickStockPartCard(
                       context,
                       title: 'Pilih Part untuk Inspeksi QC',
                       items: widget.available,
                       selectedPartId: _selectedPart.partId,
-                      badgeBuilder: (p) => '${p.beforePcs} pcs',
+                      badgeBuilder: (p) => '${p.beforeBoxInt} Box',
                     );
                     if (picked != null) {
                       setState(() {
@@ -314,6 +314,49 @@ class _QcInspectionPageState extends State<_QcInspectionPage> {
                   ],
                 ),
                 const SizedBox(height: 10),
+                if (okQty > 0) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: okQty % _selectedPart.lotSize == 0
+                          ? AppColors.emeraldSoft
+                          : AppColors.amberSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          okQty % _selectedPart.lotSize == 0
+                              ? Icons.inventory_2_rounded
+                              : Icons.info_outline_rounded,
+                          size: 16,
+                          color: okQty % _selectedPart.lotSize == 0
+                              ? AppColors.emerald
+                              : AppColors.amber,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            okQty % _selectedPart.lotSize == 0
+                                ? 'Qty OK = ${okQty ~/ _selectedPart.lotSize} Box penuh (Lot ${_selectedPart.lotSize} pcs/box)'
+                                : 'Qty OK = ${okQty ~/ _selectedPart.lotSize} Box + ${okQty % _selectedPart.lotSize} pcs sisa pecahan (Lot ${_selectedPart.lotSize})',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: okQty % _selectedPart.lotSize == 0
+                                  ? AppColors.emerald
+                                  : AppColors.amber,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 Row(
                   children: [
                     Expanded(
@@ -360,9 +403,9 @@ class _QcInspectionPageState extends State<_QcInspectionPage> {
                             ),
                           ),
                           Text(
-                            '$total / ${_selectedPart.beforePcs} pcs',
+                            '$total / ${_selectedPart.beforeBoxSummary}',
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w800,
                               color: overLimit
                                   ? AppColors.danger
