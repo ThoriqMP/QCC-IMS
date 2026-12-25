@@ -125,6 +125,7 @@ class _DailyStockScreenState extends State<DailyStockScreen> {
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 112),
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
                     child: Column(
@@ -150,8 +151,10 @@ class _DailyStockScreenState extends State<DailyStockScreen> {
                       ],
                     ),
                   ),
-                  FilledButton.tonalIcon(
-                    onPressed: () => Navigator.push(
+                  const SizedBox(width: 10),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (_) => StockReportScreen(
@@ -160,8 +163,38 @@ class _DailyStockScreenState extends State<DailyStockScreen> {
                         ),
                       ),
                     ),
-                    icon: const Icon(Icons.bar_chart_rounded, size: 18),
-                    label: const Text('Lihat Laporan'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.emeraldSoft,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppColors.emerald.withAlpha(60),
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.bar_chart_rounded,
+                            size: 16,
+                            color: AppColors.emerald,
+                          ),
+                          SizedBox(width: 5),
+                          Text(
+                            'Laporan',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.emerald,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
