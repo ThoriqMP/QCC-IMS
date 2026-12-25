@@ -12,13 +12,16 @@ interface SyncVersionRow {
   batches_version: string;
   items_version: string;
   users_version: string;
+  v2_stock_version: string;
+  v2_sj_version: string;
+  v2_parts_version: string;
   server_time: string;
 }
 
 /**
  * GET /api/sync/version
- * Endpoint sangat ringan untuk mengecek apakah ada perubahan data terbaru
- * (batch/log/item/user) yang di-post oleh pengguna lain, tanpa menarik payload besar.
+ * Endpoint sangat ringan untuk mendeteksi perubahan data terbaru dari pengguna lain
+ * (mendukung v2.0 stock_ledger / delivery_notes / fg_parts sekaligus legacy v1.0.0).
  */
 syncRoutes.get('/version', async (c) => {
   const sql = getSql();
@@ -41,6 +44,25 @@ syncRoutes.get('/version', async (c) => {
         ':',
         COALESCE((SELECT COUNT(*)::text FROM public.users), '0')
       ) AS users_version,
+      CONCAT(
+        COALESCE(TO_CHAR((SELECT MAX(created_at) FROM public.stock_ledger), 'YYYYMMDDHH24MISSUS'), '0'),
+        ':',
+        COALESCE((SELECT COUNT(*)::text FROM public.stock_ledger), '0'),
+        ':',
+        COALESCE((SELECT COUNT(*)::text FROM public.qc_inspections), '0'),
+        ':',
+        COALESCE((SELECT COUNT(*)::text FROM public.qa_labels), '0')
+      ) AS v2_stock_version,
+      CONCAT(
+        COALESCE(TO_CHAR((SELECT MAX(updated_at) FROM public.delivery_notes), 'YYYYMMDDHH24MISSUS'), '0'),
+        ':',
+        COALESCE((SELECT COUNT(*)::text FROM public.delivery_notes), '0')
+      ) AS v2_sj_version,
+      CONCAT(
+        COALESCE(TO_CHAR((SELECT MAX(updated_at) FROM public.fg_parts), 'YYYYMMDDHH24MISSUS'), '0'),
+        ':',
+        COALESCE((SELECT COUNT(*)::text FROM public.fg_parts), '0')
+      ) AS v2_parts_version,
       NOW()::text AS server_time
   `;
 

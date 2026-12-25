@@ -17,9 +17,11 @@ String statusLabel(String status) {
 
 String roleLabel(String role) {
   return switch (role) {
+    'qc_operator' => 'Operator QC',
+    'qa_admin' => 'Admin QA & SJ',
+    'leader' => 'Leader QC/QA',
     'pengirim' => 'Gudang Pengirim',
     'penerima' => 'Operator / Penerima',
-    'leader' => 'Leader QCC',
     _ => role,
   };
 }

@@ -4,15 +4,21 @@ import { secureHeaders } from 'hono/secure-headers';
 import { getEnv } from './config/env.js';
 import { AppError, mapPostgresError } from './lib/errors.js';
 import { fail } from './lib/response.js';
+import { requireFeatureFlag } from './middleware/feature-flag.js';
 import { createRateLimiter } from './middleware/rate-limit.js';
 import { authRoutes } from './routes/auth.js';
 import { batchRoutes } from './routes/batches.js';
 import { dashboardRoutes } from './routes/dashboard.js';
+import { deliveryNoteRoutes } from './routes/delivery-notes.js';
+import { defectCategoryRoutes, fgPartRoutes } from './routes/fg-parts.js';
 import { healthRoutes } from './routes/health.js';
 import { itemRoutes } from './routes/items.js';
 import { landingRoutes } from './routes/landing.js';
+import { qaLabelRoutes } from './routes/qa-labels.js';
+import { qcInspectionRoutes } from './routes/qc-inspections.js';
 import { reportRoutes } from './routes/reports.js';
 import { scanRoutes } from './routes/scan.js';
+import { stockRoutes } from './routes/stock.js';
 import { storageRoutes } from './routes/storage.js';
 import { syncRoutes } from './routes/sync.js';
 import { userRoutes } from './routes/users.js';
@@ -55,14 +61,31 @@ export function createApp() {
     return limiter(c, next);
   });
 
-  // Mount routes
+  // Guard modul dormant v1.0.0 (Raw-to-FG) di balik ENABLE_LEGACY_RAW_FG=false
+  const legacyGuard = requireFeatureFlag('ENABLE_LEGACY_RAW_FG');
+  app.use('/api/items/*', legacyGuard);
+  app.use('/api/items', legacyGuard);
+  app.use('/api/batches/*', legacyGuard);
+  app.use('/api/batches', legacyGuard);
+  app.use('/api/scan/*', legacyGuard);
+  app.use('/api/scan', legacyGuard);
+
+  // Mount routes v2.0 (Aktif: QC Finish Good, QA Labeling, Surat Jalan & Buku Stok Harian)
   app.route('/', landingRoutes);
   app.route('/api', healthRoutes);
   app.route('/api/auth', authRoutes);
   app.route('/api/users', userRoutes);
-  app.route('/api/items', itemRoutes);
   app.route('/api/storage', storageRoutes);
   app.route('/api/sync', syncRoutes);
+  app.route('/api/fg-parts', fgPartRoutes);
+  app.route('/api/defect-categories', defectCategoryRoutes);
+  app.route('/api/stock', stockRoutes);
+  app.route('/api/qc-inspections', qcInspectionRoutes);
+  app.route('/api/qa-labels', qaLabelRoutes);
+  app.route('/api/delivery-notes', deliveryNoteRoutes);
+
+  // Mount routes dormant v1.0.0 (tetap utuh di balik ENABLE_LEGACY_RAW_FG=false)
+  app.route('/api/items', itemRoutes);
   app.route('/api/scan', scanRoutes);
   app.route('/api/batches', batchRoutes);
   app.route('/api/dashboard', dashboardRoutes);

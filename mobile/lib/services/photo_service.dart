@@ -123,4 +123,34 @@ class PhotoService {
     }
     return signed.objectPath;
   }
+
+  /// Upload foto bukti v2.0 (`qc-evidence` | `sj-revision` | `fg-part`) via Signed Upload URL.
+  Future<String> uploadV2Photo({
+    required ApiClient api,
+    required String category,
+    required PreparedEvidencePhoto photo,
+  }) async {
+    final signed = await api.requestV2UploadUrl(
+      category: category,
+      contentType: 'image/jpeg',
+      fileSizeBytes: photo.bytes.lengthInBytes,
+    );
+
+    final putRes = await http
+        .put(
+          Uri.parse(signed.signedUploadUrl),
+          headers: {'Content-Type': 'image/jpeg'},
+          body: photo.bytes,
+        )
+        .timeout(const Duration(seconds: 30));
+
+    if (putRes.statusCode < 200 || putRes.statusCode >= 300) {
+      throw ApiException(
+        code: 'UPLOAD_FAILED',
+        message: 'Gagal mengunggah foto (${putRes.statusCode}). Coba lagi.',
+        statusCode: putRes.statusCode,
+      );
+    }
+    return signed.objectPath;
+  }
 }

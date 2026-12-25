@@ -8,7 +8,13 @@ class AppConfig {
     defaultValue: 'https://qcc-ims.vercel.app',
   );
 
-  /// Harus selalu selaras dengan `version` di `pubspec.yaml` (`1.0.0+1`).
-  static const String appVersionName = '1.0.0';
-  static const int appVersionCode = 1;
+  /// Feature flag modul dormant v1.0.0 (Raw-to-FG). Default WAJIB false di v2.0.
+  static const bool enableLegacyRawFg = bool.fromEnvironment(
+    'ENABLE_LEGACY_RAW_FG',
+    defaultValue: false,
+  );
+
+  /// Harus selalu selaras dengan `version` di `pubspec.yaml` (`2.0.0+2`).
+  static const String appVersionName = '2.0.0';
+  static const int appVersionCode = 2;
 }

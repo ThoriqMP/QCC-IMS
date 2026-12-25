@@ -1,4 +1,20 @@
-export type UserRole = 'pengirim' | 'penerima' | 'leader';
+export type UserRole =
+  | 'pengirim'
+  | 'penerima'
+  | 'leader'
+  | 'qc_operator'
+  | 'qa_admin';
+
+export type StockBucket = 'BEFORE' | 'AFTER_CEK' | 'PENDING' | 'NG' | 'HATSU';
+
+export type DeliveryDirection =
+  | 'INBOUND'
+  | 'OUTBOUND_REGULER'
+  | 'OUTBOUND_REPLACEMENT';
+
+export type DeliveryStatus = 'DRAFT' | 'ISSUED' | 'LOCKED';
+
+export type QaLabelStatus = 'PRINTED' | 'LOADED' | 'VOID';
 
 export type ItemTipe = 'RAW' | 'FG';
 
@@ -97,4 +113,47 @@ export interface BatchSummaryRow {
   processed_by_lokasi?: string | null;
   returned_by_lokasi?: string | null;
   closed_by_lokasi?: string | null;
+}
+
+export interface FgPartRow {
+  id: string;
+  internal_code: string | null;
+  part_no: string;
+  part_name: string;
+  display_alias: string | null;
+  lot_size: number;
+  target_3d_qty: number;
+  foto_part: string | null;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string | Date;
+  updated_at: string | Date;
+}
+
+export interface DailyPartStockRow {
+  part_id: string;
+  sort_order: number;
+  internal_code: string | null;
+  part_no: string;
+  part_name: string;
+  display_alias: string | null;
+  lot_size: number;
+  target_3d_qty: number;
+  foto_part: string | null;
+  is_active: boolean;
+  before_pcs: number;
+  before_box: string | number;
+  after_cek_pcs: number;
+  after_cek_box: string | number;
+  total_pcs: number;
+  qty_box_otomatis: string | number;
+  pending_pcs: number;
+  ng_pcs: number;
+  hatsu_pcs: number;
+  sub_total_all_pcs: number;
+  balance_ready_3d_pcs: number;
+  balance_ready_3d_box: string | number;
+  balance_pipeline_3d_pcs: number;
+  balance_pipeline_3d_box: string | number;
+  last_movement_at: string | Date | null;
 }

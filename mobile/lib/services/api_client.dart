@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../config/app_config.dart';
 import '../models/models.dart';
+import '../models/v2_models.dart';
 import 'session_store.dart';
 
 class ApiException implements Exception {
@@ -73,14 +74,185 @@ class ApiClient {
     return fresh;
   }
 
-  Future<({String batchesVersion, String itemsVersion, String usersVersion})>
-      fetchSyncVersion() async {
+  Future<
+      ({
+        String batchesVersion,
+        String itemsVersion,
+        String usersVersion,
+        String v2StockVersion,
+        String v2SjVersion,
+        String v2PartsVersion,
+      })> fetchSyncVersion() async {
     final json = await _requestJson('GET', '/api/sync/version');
     final data = json['data'] as Map<String, dynamic>;
     return (
       batchesVersion: (data['batches_version'] as String?) ?? '0',
       itemsVersion: (data['items_version'] as String?) ?? '0',
       usersVersion: (data['users_version'] as String?) ?? '0',
+      v2StockVersion: (data['v2_stock_version'] as String?) ?? '0',
+      v2SjVersion: (data['v2_sj_version'] as String?) ?? '0',
+      v2PartsVersion: (data['v2_parts_version'] as String?) ?? '0',
+    );
+  }
+
+  // =========================================================================
+  // API METHODS v2.0 — QC Finish Good, QA Labeling, Surat Jalan & Buku Stok
+  // =========================================================================
+
+  Future<List<FgPartModel>> listFgParts({
+    String? search,
+    bool? isActive,
+    bool forceRefresh = false,
+  }) async {
+    final params = <String, String>{'limit': '200'};
+    if (isActive != null) params['is_active'] = isActive.toString();
+    if (search != null && search.trim().isNotEmpty) {
+      params['search'] = search.trim();
+    }
+    final qs = Uri(queryParameters: params).query;
+    final json =
+        await _getJsonCached('/api/fg-parts?$qs', forceRefresh: forceRefresh);
+    final list = (json['data'] as List<dynamic>?) ?? [];
+    return list
+        .map((e) => FgPartModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> createFgPart(Map<String, dynamic> payload) async {
+    await _requestJson('POST', '/api/fg-parts', body: payload);
+    invalidateCache();
+  }
+
+  Future<void> updateFgPart(String id, Map<String, dynamic> payload) async {
+    await _requestJson('PATCH', '/api/fg-parts/$id', body: payload);
+    invalidateCache();
+  }
+
+  Future<List<DefectCategoryModel>> listDefectCategories({
+    bool forceRefresh = false,
+  }) async {
+    final json = await _getJsonCached(
+      '/api/defect-categories',
+      forceRefresh: forceRefresh,
+    );
+    final list = (json['data'] as List<dynamic>?) ?? [];
+    return list
+        .map((e) => DefectCategoryModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<({StockSummaryModel summary, List<DailyPartStockModel> rows})>
+      getDailyStock({
+    String? search,
+    bool onlyWithStock = false,
+    bool hasPending = false,
+    bool lowReady = false,
+    bool forceRefresh = false,
+  }) async {
+    final params = <String, String>{};
+    if (search != null && search.trim().isNotEmpty) {
+      params['search'] = search.trim();
+    }
+    if (onlyWithStock) params['only_with_stock'] = 'true';
+    if (hasPending) params['has_pending'] = 'true';
+    if (lowReady) params['low_ready'] = 'true';
+    final qs = params.isEmpty ? '' : '?${Uri(queryParameters: params).query}';
+    final json = await _getJsonCached(
+      '/api/stock/daily$qs',
+      forceRefresh: forceRefresh,
+    );
+    final data = json['data'] as Map<String, dynamic>;
+    final summary = StockSummaryModel.fromJson(
+      data['summary'] as Map<String, dynamic>,
+    );
+    final rows = ((data['rows'] as List<dynamic>?) ?? [])
+        .map((e) => DailyPartStockModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+    return (summary: summary, rows: rows);
+  }
+
+  Future<Map<String, dynamic>> getStockDashboard({
+    bool forceRefresh = false,
+  }) async {
+    final json = await _getJsonCached(
+      '/api/stock/dashboard',
+      forceRefresh: forceRefresh,
+    );
+    return json['data'] as Map<String, dynamic>;
+  }
+
+  Future<List<DeliveryNoteModel>> listDeliveryNotes({
+    String? direction,
+    String? search,
+    bool forceRefresh = false,
+  }) async {
+    final params = <String, String>{'limit': '50'};
+    if (direction != null) params['direction'] = direction;
+    if (search != null && search.trim().isNotEmpty) {
+      params['search'] = search.trim();
+    }
+    final qs = Uri(queryParameters: params).query;
+    final json = await _getJsonCached(
+      '/api/delivery-notes?$qs',
+      forceRefresh: forceRefresh,
+    );
+    final list = (json['data'] as List<dynamic>?) ?? [];
+    return list
+        .map((e) => DeliveryNoteModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<QaLabelModel>> listQaLabels({
+    String? status,
+    String? partId,
+    bool forceRefresh = false,
+  }) async {
+    final params = <String, String>{'limit': '50'};
+    if (status != null) params['status'] = status;
+    if (partId != null) params['part_id'] = partId;
+    final qs = Uri(queryParameters: params).query;
+    final json = await _getJsonCached(
+      '/api/qa-labels?$qs',
+      forceRefresh: forceRefresh,
+    );
+    final list = (json['data'] as List<dynamic>?) ?? [];
+    return list
+        .map((e) => QaLabelModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<QaLabelModel> lookupQaLabel({
+    String? qrToken,
+    String? qaLabelNo,
+  }) async {
+    final params = <String, String>{};
+    if (qrToken != null && qrToken.isNotEmpty) params['qr_token'] = qrToken;
+    if (qaLabelNo != null && qaLabelNo.isNotEmpty) {
+      params['qa_label_no'] = qaLabelNo;
+    }
+    final qs = Uri(queryParameters: params).query;
+    final json = await _requestJson('GET', '/api/qa-labels/lookup?$qs');
+    return QaLabelModel.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
+  Future<({String objectPath, String signedUploadUrl})> requestV2UploadUrl({
+    required String category, // qc-evidence | sj-revision | fg-part
+    required String contentType,
+    required int fileSizeBytes,
+  }) async {
+    final json = await _requestJson(
+      'POST',
+      '/api/storage/v2-upload-url',
+      body: {
+        'category': category,
+        'content_type': contentType,
+        'file_size_bytes': fileSizeBytes,
+      },
+    );
+    final data = json['data'] as Map<String, dynamic>;
+    return (
+      objectPath: data['object_path'] as String,
+      signedUploadUrl: data['signed_upload_url'] as String,
     );
   }
 

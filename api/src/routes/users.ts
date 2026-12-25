@@ -13,8 +13,16 @@ export const userRoutes = new Hono<{ Variables: AppVariables }>();
 
 userRoutes.use('*', requireAuth);
 
+const ROLE_ENUM = z.enum([
+  'qc_operator',
+  'qa_admin',
+  'leader',
+  'pengirim',
+  'penerima',
+]);
+
 const ListUsersQuerySchema = z.object({
-  role: z.enum(['pengirim', 'penerima', 'leader']).optional(),
+  role: ROLE_ENUM.optional(),
   is_active: z
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
@@ -33,14 +41,14 @@ const CreateUserSchema = z.object({
     .regex(/^[a-zA-Z0-9._-]+$/, 'Username hanya boleh huruf, angka, titik, garis bawah, atau strip'),
   password: z.string().min(8, 'Kata sandi minimal 8 karakter').max(128),
   name: z.string().trim().min(1, 'Nama wajib diisi').max(120),
-  role: z.enum(['pengirim', 'penerima', 'leader']),
+  role: ROLE_ENUM,
   lokasi: z.string().trim().max(120).nullable().optional(),
 });
 
 const UpdateUserSchema = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
-    role: z.enum(['pengirim', 'penerima', 'leader']).optional(),
+    role: ROLE_ENUM.optional(),
     lokasi: z.string().trim().max(120).nullable().optional(),
     is_active: z.boolean().optional(),
     new_password: z.string().min(8, 'Kata sandi baru minimal 8 karakter').max(128).optional(),

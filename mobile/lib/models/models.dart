@@ -42,6 +42,7 @@ class AppVersionModel {
     required this.minVersionCode,
     required this.downloadUrl,
     this.releaseNotes,
+    this.legacyRawFgEnabled = false,
   });
 
   final String platform;
@@ -50,20 +51,24 @@ class AppVersionModel {
   final int minVersionCode;
   final String downloadUrl;
   final String? releaseNotes;
+  final bool legacyRawFgEnabled;
 
   bool needsForceUpdate(int installedCode) => installedCode < minVersionCode;
   bool hasSoftUpdate(int installedCode) =>
       installedCode >= minVersionCode && installedCode < versionCode;
 
-  factory AppVersionModel.fromJson(Map<String, dynamic> json) =>
-      AppVersionModel(
-        platform: (json['platform'] as String?) ?? 'android',
-        versionName: json['version_name'] as String,
-        versionCode: (json['version_code'] as num).toInt(),
-        minVersionCode: (json['min_version_code'] as num).toInt(),
-        downloadUrl: json['download_url'] as String,
-        releaseNotes: json['release_notes'] as String?,
-      );
+  factory AppVersionModel.fromJson(Map<String, dynamic> json) {
+    final features = json['features'] as Map<String, dynamic>?;
+    return AppVersionModel(
+      platform: (json['platform'] as String?) ?? 'android',
+      versionName: json['version_name'] as String,
+      versionCode: (json['version_code'] as num).toInt(),
+      minVersionCode: (json['min_version_code'] as num).toInt(),
+      downloadUrl: json['download_url'] as String,
+      releaseNotes: json['release_notes'] as String?,
+      legacyRawFgEnabled: (features?['legacy_raw_fg'] as bool?) ?? false,
+    );
+  }
 }
 
 class ItemModel {

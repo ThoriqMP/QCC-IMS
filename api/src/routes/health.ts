@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { getEnv } from '../config/env.js';
 import { getSql } from '../db/client.js';
 import { AppError } from '../lib/errors.js';
 import { ok } from '../lib/response.js';
@@ -56,5 +57,16 @@ healthRoutes.get('/app/version', async (c) => {
     min_version_code: row.min_version_code,
     download_url: resolvedDownloadUrl,
     release_notes: row.release_notes,
+    features: {
+      legacy_raw_fg: getEnv().ENABLE_LEGACY_RAW_FG,
+    },
+  });
+});
+
+healthRoutes.get('/app/config', (c) => {
+  return ok(c, {
+    features: {
+      legacy_raw_fg: getEnv().ENABLE_LEGACY_RAW_FG,
+    },
   });
 });

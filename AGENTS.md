@@ -1,10 +1,12 @@
 # AGENTS.md — Aturan Main AI Coding Agent
 
-Proyek: **Sistem Inventori Siklus Tertutup QCC (*Closed-Loop Raw-to-FG Tracker*)** — **PT Progress Diecast**  
-Dokumen acuan utama: `docs/PRD_Sistem_Inventori_QCC_PT_Progress_Diecast_v1.1.md`
+Proyek: **Sistem Inventori, QC Finish Good, QA Labeling & Surat Jalan (`QCC-IMS` v2.0)** — **PT Progress Diecast ↔ PT Tri Karya Harmegi (*Takagi*)**  
+Dokumen acuan utama aktif: `docs/PRD_v2.0_QCC_IMS.md` *(PRD v1.1 tetap disimpan sebagai arsip modul dormant `ENABLE_LEGACY_RAW_FG`)*
 
 > [!IMPORTANT]
-> Sebelum menulis atau mengubah kode di `api/` maupun `mobile/`, AI coding agent **WAJIB** membaca dokumen spesifikasi yang relevan di `docs/` dan `database/schema.sql`. Jika terdapat konflik antara asumsi pribadi dan dokumen ini, **dokumen ini dan PRD v1.1 yang menang**.
+> 1. Sebelum menulis atau mengubah kode di `api/` maupun `mobile/`, AI coding agent **WAJIB** membaca `docs/PRD_v2.0_QCC_IMS.md`, spesifikasi di `docs/`, dan `database/schema.sql`.
+> 2. **Aturan Hidden / Dormant Feature (`ENABLE_LEGACY_RAW_FG=false`):** DILARANG menghapus (`DROP TABLE`/`DROP VIEW`) tabel, endpoint, maupun kode v1.0.0 (`items`, `job_batches`, `movement_logs`, `v_qcc_batch_summary`). Pertahankan utuh di balik feature flag `ENABLE_LEGACY_RAW_FG=false`.
+> 3. **Kewajiban Log Perubahan Ter-gitignore:** Setiap perubahan kode, migrasi DB, konfigurasi, atau keputusan bisnis **WAJIB** langsung dicatat di `docs/CHANGELOG_PERUBAHAN.md`. Folder `docs/` (termasuk `docs/references/` dan `docs/CHANGELOG_PERUBAHAN.md`) **ter-gitignore** dan **DILARANG KERAS** di-stage/push ke GitHub (`git add -f docs/` dilarang).
 
 ---
 

@@ -16,6 +16,8 @@ export type ErrorCode =
   | 'MATERIAL_BALANCE_EXCEEDED'
   | 'RATE_LIMITED'
   | 'LOG_IMMUTABLE'
+  | 'FEATURE_DISABLED'
+  | 'INSUFFICIENT_STOCK'
   | 'INTERNAL_ERROR';
 
 export class AppError extends Error {

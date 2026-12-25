@@ -62,6 +62,7 @@ describe('QCC-IMS API Integration (Mocked DB & Storage)', () => {
     process.env.SUPABASE_STORAGE_BUCKET = 'bukti-selisih';
     process.env.JWT_ACCESS_SECRET = 'test-access-secret-minimum-32-chars!!';
     process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-minimum-32-chars!';
+    process.env.ENABLE_LEGACY_RAW_FG = 'true';
     resetEnvCache();
   });
 

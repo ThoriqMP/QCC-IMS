@@ -26,6 +26,10 @@ const EnvSchema = z.object({
   RATE_LIMIT_LOGIN_MAX_REQUESTS: z.coerce.number().int().positive().default(10),
 
   CRON_SECRET: z.string().optional(),
+  ENABLE_LEGACY_RAW_FG: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   BATCH_NO_PREFIX: z.string().default('QCC'),
   DEFAULT_SLA_HOURS: z.coerce.number().int().positive().default(48),
 });

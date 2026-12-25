@@ -129,6 +129,56 @@ storageRoutes.post('/item-upload-url', requireRole('leader'), async (c) => {
   });
 });
 
+const V2UploadUrlSchema = z.object({
+  category: z.enum(['qc-evidence', 'sj-revision', 'fg-part']),
+  content_type: z.enum(ALLOWED_MIME, {
+    errorMap: () => ({
+      message: 'Format gambar harus JPEG, PNG, atau WebP.',
+    }),
+  }),
+  file_size_bytes: z.number().int().positive('Ukuran file harus lebih dari 0 byte'),
+});
+
+storageRoutes.post('/v2-upload-url', async (c) => {
+  const user = c.get('user');
+  const body = await parseJsonBody(c, V2UploadUrlSchema);
+  const env = getEnv();
+
+  if (body.category === 'fg-part' && user.role !== 'leader') {
+    throw new AppError(
+      'FORBIDDEN_ROLE',
+      'Hanya Leader yang dapat mengunggah foto master part FG.',
+      403,
+    );
+  }
+
+  if (body.file_size_bytes > env.MAX_EVIDENCE_UPLOAD_BYTES) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Ukuran file melebihi batas maksimal ${Math.round(env.MAX_EVIDENCE_UPLOAD_BYTES / 1024 / 1024)} MB.`,
+      400,
+    );
+  }
+
+  const ext = MIME_TO_EXT[body.content_type];
+  const suffix = randomBytes(6).toString('hex');
+  const objectPath = `v2/${body.category}/${Date.now()}-${suffix}.${ext}`;
+  const bucket = env.SUPABASE_STORAGE_BUCKET;
+
+  const signed = await getStorageProvider().createSignedUploadUrl(
+    bucket,
+    objectPath,
+  );
+
+  return ok(c, {
+    bucket,
+    object_path: signed.path || objectPath,
+    signed_upload_url: signed.signedUrl,
+    token: signed.token,
+    expires_in: env.SIGNED_UPLOAD_TTL_SECONDS,
+  });
+});
+
 storageRoutes.get('/download-url', async (c) => {
   const user = c.get('user');
   const query = parseQuery(c, DownloadUrlQuerySchema);
