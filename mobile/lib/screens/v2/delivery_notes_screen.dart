@@ -9,8 +9,10 @@ import '../../models/v2_models.dart';
 import '../../services/api_client.dart';
 import '../../services/photo_service.dart';
 import '../../theme/app_theme.dart';
+import 'v2_part_picker.dart';
 
 /// Layar Surat Jalan Masuk (`INBOUND`) & Surat Jalan Keluar (`REGULER` / `REPLACEMENT`).
+/// Tampilan rapi berbasis Card (tanpa dropdown!).
 class DeliveryNotesScreen extends StatefulWidget {
   const DeliveryNotesScreen({
     super.key,
@@ -26,8 +28,7 @@ class DeliveryNotesScreen extends StatefulWidget {
 }
 
 class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
-  String?
-      _directionFilter; // null | INBOUND | OUTBOUND_REGULER | OUTBOUND_REPLACEMENT
+  String? _directionFilter;
   bool _loading = true;
   String? _error;
   List<DeliveryNoteModel> _notes = [];
@@ -77,8 +78,10 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
       final safeName = dn.sjNo.replaceAll(RegExp(r'[/\\]'), '-');
       final file = File('${dir.path}/$safeName.pdf');
       await file.writeAsBytes(bytes, flush: true);
-      await Share.shareXFiles([XFile(file.path)],
-          text: 'Surat Jalan ${dn.sjNo}');
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: 'Surat Jalan ${dn.sjNo}',
+      );
     } on ApiException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -107,6 +110,9 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
   @override
   Widget build(BuildContext context) {
     final role = widget.user.role;
+    final canInbound = role == 'qc_operator' || role == 'leader';
+    final canOutbound = role == 'qa_admin' || role == 'leader';
+
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(
@@ -115,48 +121,119 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
           color: AppColors.emerald,
           onRefresh: () => _load(forceRefresh: true),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 112),
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 114),
             children: [
+              const Text(
+                'Surat Jalan',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Catat penerimaan barang masuk & terbitkan Surat Jalan keluar',
+                style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+              ),
+              const SizedBox(height: 14),
+
+              // Kartu Aksi Besar & Nyaman Disentuh
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Surat Jalan',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textDark,
+                  if (canInbound)
+                    Expanded(
+                      child: SoftCard(
+                        padding: const EdgeInsets.all(14),
+                        radius: 18,
+                        color: AppColors.emeraldSoft,
+                        onTap: () => showCreateInboundSjSheet(
+                          context,
+                          api: widget.api,
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(
+                              Icons.move_to_inbox_rounded,
+                              color: AppColors.emerald,
+                              size: 24,
+                            ),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '+ SJ Masuk',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13.5,
+                                      color: AppColors.emerald,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Tambah BEFORE',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                  Row(
-                    children: [
-                      if (role == 'qc_operator' || role == 'leader')
-                        FilledButton.tonalIcon(
-                          onPressed: () => showCreateInboundSjSheet(
-                            context,
-                            api: widget.api,
-                          ),
-                          icon:
-                              const Icon(Icons.move_to_inbox_rounded, size: 17),
-                          label: const Text('Masuk'),
+                  if (canInbound && canOutbound) const SizedBox(width: 10),
+                  if (canOutbound)
+                    Expanded(
+                      child: SoftCard(
+                        padding: const EdgeInsets.all(14),
+                        radius: 18,
+                        color: AppColors.amberSoft,
+                        onTap: () => showCreateOutboundSjSheet(
+                          context,
+                          api: widget.api,
                         ),
-                      if (role == 'qa_admin' || role == 'leader') ...[
-                        const SizedBox(width: 6),
-                        FilledButton.icon(
-                          onPressed: () => showCreateOutboundSjSheet(
-                            context,
-                            api: widget.api,
-                          ),
-                          icon: const Icon(Icons.local_shipping_rounded,
-                              size: 17),
-                          label: const Text('Keluar'),
+                        child: const Row(
+                          children: [
+                            Icon(
+                              Icons.local_shipping_rounded,
+                              color: AppColors.amber,
+                              size: 24,
+                            ),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '+ SJ Keluar',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13.5,
+                                      color: AppColors.amber,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Potong AFTER CEK',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ],
-                  ),
+                      ),
+                    ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
+
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -164,7 +241,7 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
                     for (final opt in const [
                       (null, 'Semua'),
                       ('INBOUND', 'SJ Masuk'),
-                      ('OUTBOUND_REGULER', 'Keluar Reguler'),
+                      ('OUTBOUND_REGULER', 'Reguler'),
                       ('OUTBOUND_REPLACEMENT', 'Replacement'),
                     ])
                       Padding(
@@ -183,6 +260,7 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+
               if (_loading && _notes.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(32),
@@ -197,11 +275,12 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
                 )
               else if (_notes.isEmpty)
                 const SoftCard(
-                  padding: EdgeInsets.all(20),
+                  padding: EdgeInsets.all(22),
+                  radius: 20,
                   child: Text(
-                    'Belum ada Surat Jalan tercatat. Gunakan tombol Masuk / Keluar di atas.',
+                    'Belum ada Surat Jalan tercatat.\nKetuk kartu + SJ Masuk atau + SJ Keluar di atas.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.textMuted),
+                    style: TextStyle(color: AppColors.textMuted, height: 1.45),
                   ),
                 )
               else
@@ -209,7 +288,7 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
                   (dn) => Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: SoftCard(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(15),
                       radius: 20,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,8 +297,8 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
                             children: [
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
+                                  horizontal: 9,
+                                  vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
                                   color: _dirColor(dn.direction).withAlpha(28),
@@ -228,7 +307,7 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
                                 child: Text(
                                   _dirLabel(dn.direction),
                                   style: TextStyle(
-                                    fontSize: 10.5,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w800,
                                     color: _dirColor(dn.direction),
                                   ),
@@ -244,14 +323,16 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 8),
                           Text(
                             dn.sjNo,
                             style: const TextStyle(
                               fontWeight: FontWeight.w800,
-                              fontSize: 15,
+                              fontSize: 15.5,
+                              color: AppColors.textDark,
                             ),
                           ),
+                          const SizedBox(height: 2),
                           Text(
                             '${dn.counterpartyName}${dn.vehicleNo != null ? ' • ${dn.vehicleNo}' : ''}${dn.driverName != null ? ' (${dn.driverName})' : ''}',
                             style: const TextStyle(
@@ -259,7 +340,11 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
                               color: AppColors.textMuted,
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 10),
+                            child:
+                                Divider(height: 1, color: AppColors.borderSoft),
+                          ),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
@@ -271,10 +356,12 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
                                 ),
                               ),
                               if (dn.direction != 'INBOUND')
-                                TextButton.icon(
+                                FilledButton.tonalIcon(
                                   onPressed: () => _sharePdf(dn),
-                                  icon: const Icon(Icons.picture_as_pdf_rounded,
-                                      size: 16),
+                                  icon: const Icon(
+                                    Icons.picture_as_pdf_rounded,
+                                    size: 16,
+                                  ),
                                   label: const Text('PDF SJ'),
                                 ),
                             ],
@@ -292,7 +379,7 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
   }
 }
 
-/// Modal Registrasi Surat Jalan Masuk (`INBOUND` — DOC-04) + Audit Revisi Salah Ketik
+/// Modal Registrasi Surat Jalan Masuk (`INBOUND` — DOC-04) — 100% Card Picker.
 Future<void> showCreateInboundSjSheet(
   BuildContext context, {
   required ApiClient api,
@@ -332,7 +419,7 @@ Future<void> showCreateInboundSjSheet(
       builder: (ctx, setS) => Padding(
         padding: EdgeInsets.fromLTRB(
           18,
-          18,
+          16,
           18,
           MediaQuery.of(ctx).viewInsets.bottom + 24,
         ),
@@ -341,48 +428,53 @@ Future<void> showCreateInboundSjSheet(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.borderSoft,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               const Text(
                 'Catat Surat Jalan Masuk (INBOUND)',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               TextField(
                 controller: sjNoCtrl,
                 textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(
-                  labelText:
-                      'No. Surat Jalan Progress (cth: 078/PRO/DMIA/DEC/2026)',
+                  labelText: 'No. Surat Jalan (cth: 078/PRO/DMIA/DEC/2026)',
                   isDense: true,
                 ),
               ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: selectedPart.id,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Part FG Masuk (→ Saldo BEFORE)',
-                  isDense: true,
-                ),
-                items: parts
-                    .map(
-                      (p) => DropdownMenuItem(
-                        value: p.id,
-                        child: Text(
-                          '${p.internalCode ?? '-'} • ${p.partName} (${p.partNo})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) {
-                  if (v == null) return;
-                  setS(() {
-                    selectedPart = parts.firstWhere((e) => e.id == v);
-                    qtyCtrl.text = '${selectedPart.lotSize}';
-                  });
+              const SizedBox(height: 12),
+              PartSelectionCard(
+                label: 'Part FG Masuk (→ Saldo BEFORE)',
+                code: selectedPart.internalCode,
+                partName: selectedPart.partName,
+                partNo: selectedPart.partNo,
+                badgeText: 'Lot ${selectedPart.lotSize} pcs/box',
+                onTap: () async {
+                  final picked = await pickMasterPartCard(
+                    ctx,
+                    title: 'Pilih Part FG Masuk',
+                    items: parts,
+                    selectedPartId: selectedPart.id,
+                  );
+                  if (picked != null) {
+                    setS(() {
+                      selectedPart = picked;
+                      qtyCtrl.text = '${picked.lotSize}';
+                    });
+                  }
                 },
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
@@ -395,7 +487,7 @@ Future<void> showCreateInboundSjSheet(
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: TextField(
                       controller: palletCtrl,
@@ -408,6 +500,7 @@ Future<void> showCreateInboundSjSheet(
                   ),
                 ],
               ),
+              const SizedBox(height: 6),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
@@ -461,7 +554,8 @@ Future<void> showCreateInboundSjSheet(
                           ScaffoldMessenger.of(ctx).showSnackBar(
                             const SnackBar(
                               content: Text(
-                                  'Nomor SJ dan Qty Pcs wajib diisi benar.'),
+                                'Nomor SJ dan Qty Pcs wajib diisi benar.',
+                              ),
                             ),
                           );
                           return;
@@ -543,7 +637,7 @@ Future<void> showCreateInboundSjSheet(
   );
 }
 
-/// Modal Penerbitan Surat Jalan Keluar (`OUTBOUND_REGULER` / `OUTBOUND_REPLACEMENT`)
+/// Modal Penerbitan Surat Jalan Keluar (`OUTBOUND_REGULER` / `OUTBOUND_REPLACEMENT`) — 100% Card Picker.
 Future<void> showCreateOutboundSjSheet(
   BuildContext context, {
   required ApiClient api,
@@ -583,7 +677,7 @@ Future<void> showCreateOutboundSjSheet(
       builder: (ctx, setS) => Padding(
         padding: EdgeInsets.fromLTRB(
           18,
-          18,
+          16,
           18,
           MediaQuery.of(ctx).viewInsets.bottom + 24,
         ),
@@ -592,56 +686,71 @@ Future<void> showCreateOutboundSjSheet(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.borderSoft,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               const Text(
                 'Terbitkan Surat Jalan Keluar',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 10),
               Row(
                 children: [
-                  ChoiceChip(
-                    label: const Text('Reguler (SJ/TRI)'),
-                    selected: direction == 'OUTBOUND_REGULER',
-                    onSelected: (_) =>
-                        setS(() => direction = 'OUTBOUND_REGULER'),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('Reguler (SJ/TRI)')),
+                      selected: direction == 'OUTBOUND_REGULER',
+                      selectedColor: AppColors.emeraldSoft,
+                      onSelected: (_) =>
+                          setS(() => direction = 'OUTBOUND_REGULER'),
+                    ),
                   ),
                   const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Replacement (OTHER)'),
-                    selected: direction == 'OUTBOUND_REPLACEMENT',
-                    onSelected: (_) =>
-                        setS(() => direction = 'OUTBOUND_REPLACEMENT'),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('Replacement')),
+                      selected: direction == 'OUTBOUND_REPLACEMENT',
+                      selectedColor: AppColors.dangerSoft,
+                      onSelected: (_) =>
+                          setS(() => direction = 'OUTBOUND_REPLACEMENT'),
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: selectedPart.partId,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Pilih Part FG (Potong AFTER CEK)',
-                  isDense: true,
-                ),
-                items: readyParts
-                    .map(
-                      (p) => DropdownMenuItem(
-                        value: p.partId,
-                        child: Text(
-                          '${p.internalCode ?? '-'} • ${p.partName} (Ready: ${p.afterCekPcs})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) {
-                  if (v == null) return;
-                  setS(() {
-                    selectedPart = readyParts.firstWhere((e) => e.partId == v);
-                    qtyCtrl.text = '${selectedPart.afterCekPcs}';
-                  });
+              const SizedBox(height: 12),
+              PartSelectionCard(
+                label: 'Part FG Dikirim (Potong AFTER CEK)',
+                code: selectedPart.internalCode,
+                partName: selectedPart.partName,
+                partNo: selectedPart.partNo,
+                badgeText: 'Ready: ${selectedPart.afterCekPcs} pcs',
+                badgeColor: AppColors.amber,
+                badgeBg: AppColors.amberSoft,
+                onTap: () async {
+                  final picked = await pickStockPartCard(
+                    ctx,
+                    title: 'Pilih Part Siap Kirim (AFTER CEK)',
+                    items: readyParts,
+                    selectedPartId: selectedPart.partId,
+                    badgeBuilder: (p) => '${p.afterCekPcs} pcs',
+                  );
+                  if (picked != null) {
+                    setS(() {
+                      selectedPart = picked;
+                      qtyCtrl.text = '${picked.afterCekPcs}';
+                    });
+                  }
                 },
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
@@ -655,7 +764,7 @@ Future<void> showCreateOutboundSjSheet(
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: TextField(
                       controller: palletCtrl,
@@ -681,7 +790,7 @@ Future<void> showCreateOutboundSjSheet(
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: TextField(
                       controller: driverCtrl,

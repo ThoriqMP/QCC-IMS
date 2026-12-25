@@ -212,15 +212,15 @@ class _V2HomeScreenState extends State<V2HomeScreen> {
               ),
               const SizedBox(height: 16),
 
-              // 3x2 Bento Menu Cepat v2.0
+              // Bento Menu Cepat v2.0 — 2x2 simetris (QC/QA) atau 3x2 simetris (Leader)
               GridView.count(
                 padding: EdgeInsets.zero,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: 3,
+                crossAxisCount: role == 'leader' ? 3 : 2,
                 mainAxisSpacing: 10,
                 crossAxisSpacing: 10,
-                childAspectRatio: 1.05,
+                childAspectRatio: role == 'leader' ? 1.05 : 1.75,
                 children: [
                   if (role == 'qc_operator' || role == 'leader')
                     _BentoAction(

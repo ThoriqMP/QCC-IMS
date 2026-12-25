@@ -323,27 +323,50 @@ class _DailyStockScreenState extends State<DailyStockScreen> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
+                          const SizedBox(height: 12),
+                          Row(
                             children: [
-                              _BucketChip('BEFORE', r.beforePcs,
+                              _BucketBox('BEFORE', r.beforePcs,
                                   AppColors.textDark, AppColors.bg),
-                              _BucketChip('AFTER CEK', r.afterCekPcs,
+                              const SizedBox(width: 6),
+                              _BucketBox('AFTER', r.afterCekPcs,
                                   AppColors.emerald, AppColors.emeraldSoft),
-                              if (r.pendingPcs > 0)
-                                _BucketChip('PENDING', r.pendingPcs,
-                                    AppColors.amber, AppColors.amberSoft),
-                              if (r.ngPcs > 0)
-                                _BucketChip('NG', r.ngPcs, AppColors.danger,
-                                    AppColors.dangerSoft),
-                              if (r.hatsuPcs > 0)
-                                _BucketChip('HATSU', r.hatsuPcs, AppColors.moss,
-                                    AppColors.limeSoft),
+                              const SizedBox(width: 6),
+                              _BucketBox(
+                                'PND',
+                                r.pendingPcs,
+                                r.pendingPcs > 0
+                                    ? AppColors.amber
+                                    : AppColors.textMuted,
+                                r.pendingPcs > 0
+                                    ? AppColors.amberSoft
+                                    : AppColors.bg,
+                              ),
+                              const SizedBox(width: 6),
+                              _BucketBox(
+                                'NG',
+                                r.ngPcs,
+                                r.ngPcs > 0
+                                    ? AppColors.danger
+                                    : AppColors.textMuted,
+                                r.ngPcs > 0
+                                    ? AppColors.dangerSoft
+                                    : AppColors.bg,
+                              ),
+                              const SizedBox(width: 6),
+                              _BucketBox(
+                                'HATSU',
+                                r.hatsuPcs,
+                                r.hatsuPcs > 0
+                                    ? AppColors.moss
+                                    : AppColors.textMuted,
+                                r.hatsuPcs > 0
+                                    ? AppColors.limeSoft
+                                    : AppColors.bg,
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
@@ -379,8 +402,8 @@ class _DailyStockScreenState extends State<DailyStockScreen> {
   }
 }
 
-class _BucketChip extends StatelessWidget {
-  const _BucketChip(this.label, this.qty, this.fg, this.bg);
+class _BucketBox extends StatelessWidget {
+  const _BucketBox(this.label, this.qty, this.fg, this.bg);
 
   final String label;
   final int qty;
@@ -389,18 +412,35 @@ class _BucketChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        '$label: $qty',
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: fg,
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                color: fg.withAlpha(190),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '$qty',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: fg,
+              ),
+            ),
+          ],
         ),
       ),
     );
