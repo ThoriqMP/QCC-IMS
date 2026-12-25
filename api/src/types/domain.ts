@@ -156,4 +156,7 @@ export interface DailyPartStockRow {
   balance_pipeline_3d_pcs: number;
   balance_pipeline_3d_box: string | number;
   last_movement_at: string | Date | null;
+  last_inbound_at?: string | Date | null;
+  last_outbound_at?: string | Date | null;
+  last_qc_at?: string | Date | null;
 }

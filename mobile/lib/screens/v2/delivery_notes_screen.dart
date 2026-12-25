@@ -330,7 +330,7 @@ class _DeliveryNotesScreenState extends State<DeliveryNotesScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${dn.counterpartyName}${dn.vehicleNo != null ? ' • ${dn.vehicleNo}' : ''}${dn.driverName != null ? ' (${dn.driverName})' : ''}',
+                            '${dn.counterpartyName}${dn.transporterCompany != null ? ' • Pengangkut: ${dn.transporterCompany}' : ''}${dn.vehicleNo != null ? ' • ${dn.vehicleNo}' : ''}${dn.driverName != null ? ' (${dn.driverName})' : ''}',
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.textMuted,
@@ -732,10 +732,20 @@ class _OutboundSjPage extends StatefulWidget {
   State<_OutboundSjPage> createState() => _OutboundSjPageState();
 }
 
+class _OutboundLine {
+  _OutboundLine({required this.part, required int initialQty})
+      : qtyCtrl = TextEditingController(text: '$initialQty');
+
+  DailyPartStockModel part;
+  final TextEditingController qtyCtrl;
+
+  void dispose() => qtyCtrl.dispose();
+}
+
 class _OutboundSjPageState extends State<_OutboundSjPage> {
   String _direction = 'OUTBOUND_REGULER';
-  late DailyPartStockModel _selectedPart;
-  late TextEditingController _qtyCtrl;
+  late List<_OutboundLine> _lines;
+  final _transporterCtrl = TextEditingController();
   final _vehicleCtrl = TextEditingController(text: 'B 9851 FFX');
   final _driverCtrl = TextEditingController(text: 'ADAM');
   final _palletCtrl = TextEditingController(text: '0');
@@ -746,25 +756,51 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
   @override
   void initState() {
     super.initState();
-    _selectedPart = widget.readyParts.first;
-    _qtyCtrl = TextEditingController(text: '${_selectedPart.afterCekPcs}');
+    final first = widget.readyParts.first;
+    _lines = [_OutboundLine(part: first, initialQty: first.afterCekPcs)];
   }
 
   @override
   void dispose() {
-    _qtyCtrl.dispose();
+    for (final l in _lines) {
+      l.dispose();
+    }
+    _transporterCtrl.dispose();
     _vehicleCtrl.dispose();
     _driverCtrl.dispose();
     _palletCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    final qty = int.tryParse(_qtyCtrl.text) ?? 0;
-    if (qty <= 0 || qty > _selectedPart.afterCekPcs) {
+  Future<void> _addLine() async {
+    final usedIds = _lines.map((e) => e.part.partId).toSet();
+    final remaining =
+        widget.readyParts.where((p) => !usedIds.contains(p.partId)).toList();
+    if (remaining.isEmpty) {
       setState(
-        () => _inlineError =
-            'Qty kirim harus antara 1 s.d. ${_selectedPart.afterCekPcs} pcs (AFTER CEK).',
+        () => _inlineError = 'Semua part yang siap kirim sudah ditambahkan.',
+      );
+      return;
+    }
+    final picked = await pickStockPartCard(
+      context,
+      title: 'Tambah Part ke Surat Jalan Keluar',
+      items: remaining,
+      selectedPartId: remaining.first.partId,
+      badgeBuilder: (p) => '${p.afterCekPcs} pcs',
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _lines.add(_OutboundLine(part: picked, initialQty: picked.afterCekPcs));
+        _inlineError = null;
+      });
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_transporterCtrl.text.trim().length < 2) {
+      setState(
+        () => _inlineError = 'Nama perusahaan pengangkut WAJIB diisi.',
       );
       return;
     }
@@ -776,6 +812,19 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
       return;
     }
 
+    final payloadItems = <Map<String, dynamic>>[];
+    for (final l in _lines) {
+      final qty = int.tryParse(l.qtyCtrl.text) ?? 0;
+      if (qty <= 0 || qty > l.part.afterCekPcs) {
+        setState(
+          () => _inlineError =
+              'Qty untuk ${l.part.partName} harus antara 1 s.d. ${l.part.afterCekPcs} pcs.',
+        );
+        return;
+      }
+      payloadItems.add({'part_id': l.part.partId, 'qty_pcs': qty});
+    }
+
     setState(() {
       _submitting = true;
       _inlineError = null;
@@ -785,15 +834,11 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
         '/api/delivery-notes/outbound',
         {
           'direction': _direction,
+          'transporter_company': _transporterCtrl.text.trim(),
           'vehicle_no': _vehicleCtrl.text.trim(),
           'driver_name': _driverCtrl.text.trim(),
           'total_pallet': int.tryParse(_palletCtrl.text) ?? 0,
-          'items': [
-            {
-              'part_id': _selectedPart.partId,
-              'qty_pcs': qty,
-            }
-          ],
+          'items': payloadItems,
         },
         idempotencyKey: _idempotencyKey,
       );
@@ -818,6 +863,15 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
 
   @override
   Widget build(BuildContext context) {
+    final totalPcs = _lines.fold<int>(
+      0,
+      (sum, l) => sum + (int.tryParse(l.qtyCtrl.text) ?? 0),
+    );
+    final totalBox = _lines.fold<double>(
+      0,
+      (sum, l) => sum + ((int.tryParse(l.qtyCtrl.text) ?? 0) / l.part.lotSize),
+    );
+
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(title: const Text('Terbitkan Surat Jalan Keluar')),
@@ -907,34 +961,164 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                PartSelectionCard(
-                  label: '2. Pilih Part FG Dikirim (Potong AFTER CEK)',
-                  code: _selectedPart.internalCode,
-                  partName: _selectedPart.partName,
-                  partNo: _selectedPart.partNo,
-                  badgeText: 'Ready: ${_selectedPart.afterCekPcs} pcs',
-                  badgeColor: AppColors.amber,
-                  badgeBg: AppColors.amberSoft,
-                  onTap: () async {
-                    final picked = await pickStockPartCard(
-                      context,
-                      title: 'Pilih Part Siap Kirim (AFTER CEK)',
-                      items: widget.readyParts,
-                      selectedPartId: _selectedPart.partId,
-                      badgeBuilder: (p) => '${p.afterCekPcs} pcs',
-                    );
-                    if (picked != null) {
-                      setState(() {
-                        _selectedPart = picked;
-                        _qtyCtrl.text = '${picked.afterCekPcs}';
-                        _inlineError = null;
-                      });
-                    }
-                  },
+
+                // 2. Daftar Multi-Item Part FG
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '2. Daftar Part Dikirim (${_lines.length} item)',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: _addLine,
+                      icon: const Icon(Icons.add_rounded, size: 17),
+                      label: const Text('Tambah Part'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ...List.generate(_lines.length, (idx) {
+                  final line = _lines[idx];
+                  final q = int.tryParse(line.qtyCtrl.text) ?? 0;
+                  final boxVal = (q / line.part.lotSize).toStringAsFixed(1);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: SoftCard(
+                      padding: const EdgeInsets.all(14),
+                      radius: 18,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: PartSelectionCard(
+                                  label: 'Item #${idx + 1}',
+                                  code: line.part.internalCode,
+                                  partName: line.part.partName,
+                                  partNo: line.part.partNo,
+                                  badgeText:
+                                      'Ready: ${line.part.afterCekPcs} pcs',
+                                  badgeColor: AppColors.amber,
+                                  badgeBg: AppColors.amberSoft,
+                                  onTap: () async {
+                                    final picked = await pickStockPartCard(
+                                      context,
+                                      title: 'Pilih Part Item #${idx + 1}',
+                                      items: widget.readyParts,
+                                      selectedPartId: line.part.partId,
+                                      badgeBuilder: (p) =>
+                                          '${p.afterCekPcs} pcs',
+                                    );
+                                    if (picked != null) {
+                                      setState(() {
+                                        line.part = picked;
+                                        line.qtyCtrl.text =
+                                            '${picked.afterCekPcs}';
+                                        _inlineError = null;
+                                      });
+                                    }
+                                  },
+                                ),
+                              ),
+                              if (_lines.length > 1)
+                                IconButton(
+                                  onPressed: () {
+                                    setState(() {
+                                      final removed = _lines.removeAt(idx);
+                                      removed.dispose();
+                                    });
+                                  },
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: AppColors.danger,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: line.qtyCtrl,
+                                  keyboardType: TextInputType.number,
+                                  onChanged: (_) =>
+                                      setState(() => _inlineError = null),
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        'Qty Kirim (maks ${line.part.afterCekPcs})',
+                                    isDense: true,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 11,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.bg,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  '$boxVal Box',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12.5,
+                                    color: AppColors.textDark,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+
+                // Ringkasan Total Muatan
+                SoftCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  radius: 14,
+                  color: AppColors.emeraldSoft,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Total Muatan SJ',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                          color: AppColors.emerald,
+                        ),
+                      ),
+                      Text(
+                        '${_lines.length} item • $totalPcs pcs (${totalBox.toStringAsFixed(1)} box)',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                          color: AppColors.emerald,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 16),
+
+                // 3. Pengangkut & Kendaraan (Wajib)
                 const Text(
-                  '3. Kuantitas & Pengiriman',
+                  '3. Perusahaan Pengangkut & Kendaraan (Wajib)',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -947,33 +1131,15 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
                   radius: 18,
                   child: Column(
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _qtyCtrl,
-                              keyboardType: TextInputType.number,
-                              onChanged: (_) =>
-                                  setState(() => _inlineError = null),
-                              decoration: InputDecoration(
-                                labelText:
-                                    'Qty Kirim (maks ${_selectedPart.afterCekPcs})',
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              controller: _palletCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Palet',
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                        ],
+                      TextField(
+                        controller: _transporterCtrl,
+                        textCapitalization: TextCapitalization.words,
+                        onChanged: (_) => setState(() => _inlineError = null),
+                        decoration: const InputDecoration(
+                          labelText: 'Nama Perusahaan Pengangkut (Wajib)',
+                          hintText: 'cth: PT Ekspedisi / Armada Internal',
+                          isDense: true,
+                        ),
                       ),
                       const SizedBox(height: 10),
                       Row(
@@ -1004,6 +1170,15 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _palletCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Total Palet',
+                          isDense: true,
+                        ),
                       ),
                     ],
                   ),

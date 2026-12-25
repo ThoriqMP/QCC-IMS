@@ -72,6 +72,11 @@ const CreateOutboundSjSchema = z.object({
     .min(2)
     .max(150)
     .default('PT PROGRESS DIECAST'),
+  transporter_company: z
+    .string()
+    .trim()
+    .min(2, 'Nama perusahaan pengangkut wajib diisi')
+    .max(150),
   vehicle_no: z.string().trim().min(2, 'No. Kendaraan wajib diisi').max(30),
   driver_name: z.string().trim().min(2, 'Nama Pengemudi wajib diisi').max(100),
   total_pallet: z.coerce.number().int().min(0).default(0),
@@ -136,6 +141,7 @@ deliveryNoteRoutes.get('/:id', async (c) => {
     direction: string;
     sj_date: string;
     counterparty_name: string;
+    transporter_company: string | null;
     vehicle_no: string | null;
     driver_name: string | null;
     total_pallet: number;
@@ -366,7 +372,7 @@ deliveryNoteRoutes.post(
 
       const [dn] = await tx<{ id: string; sj_no: string; direction: string; status: string }[]>`
         INSERT INTO public.delivery_notes (
-          sj_no, direction, sj_date, counterparty_name,
+          sj_no, direction, sj_date, counterparty_name, transporter_company,
           vehicle_no, driver_name, total_pallet, status,
           revision_note, created_by, issued_by, issued_at, locked_at, idempotency_key
         ) VALUES (
@@ -374,6 +380,7 @@ deliveryNoteRoutes.post(
           ${body.direction},
           ${sjDate}::date,
           ${body.counterparty_name},
+          ${body.transporter_company},
           ${body.vehicle_no.toUpperCase()},
           ${body.driver_name.toUpperCase()},
           ${body.total_pallet},
@@ -496,6 +503,7 @@ deliveryNoteRoutes.get('/:id/pdf', async (c) => {
     direction: string;
     sj_date: string;
     counterparty_name: string;
+    transporter_company: string | null;
     vehicle_no: string | null;
     driver_name: string | null;
     total_pallet: number;
@@ -575,8 +583,8 @@ deliveryNoteRoutes.get('/:id/pdf', async (c) => {
     doc.font('Helvetica').fontSize(9);
     doc.text(`No. Surat Jalan : ${dn.sj_no}`, 310, 86);
     doc.text(`Tanggal         : ${dn.sj_date}`, 310, 100);
-    doc.text(`No. Kendaraan   : ${dn.vehicle_no ?? '-'}`, 310, 114);
-    doc.text(`Driver          : ${dn.driver_name ?? '-'}`, 310, 128);
+    doc.text(`Pengangkut      : ${dn.transporter_company ?? '-'}`, 310, 114);
+    doc.text(`Kendaraan/Driver: ${dn.vehicle_no ?? '-'} / ${dn.driver_name ?? '-'}`, 310, 128);
 
     // Tabel Multi-Item
     let y = 154;

@@ -30,6 +30,7 @@ const CreateInspectionSchema = z
     defect_category_id: z.string().uuid().nullable().optional(),
     catatan: z.string().trim().max(1000).nullable().optional(),
     foto_bukti: z.string().trim().max(500).nullable().optional(),
+    foto_bukti_list: z.array(z.string().trim().min(1).max(500)).max(10).optional(),
   })
   .refine(
     (d) => d.qty_ok + d.qty_pending + d.qty_ng + d.qty_hatsu > 0,
@@ -111,6 +112,14 @@ qcInspectionRoutes.post(
     const user = c.get('user');
     const body = await parseJsonBody(c, CreateInspectionSchema);
 
+    const photoList = Array.from(
+      new Set([
+        ...(body.foto_bukti_list ?? []),
+        ...(body.foto_bukti ? [body.foto_bukti] : []),
+      ]),
+    );
+    const primaryPhoto = photoList[0] ?? null;
+
     if (body.qty_ng > 0 && !body.defect_category_id) {
       throw new AppError(
         'VALIDATION_ERROR',
@@ -118,10 +127,10 @@ qcInspectionRoutes.post(
         400,
       );
     }
-    if ((body.qty_ng > 0 || body.qty_pending > 0) && !body.foto_bukti) {
+    if ((body.qty_ng > 0 || body.qty_pending > 0) && photoList.length === 0) {
       throw new AppError(
         'VALIDATION_ERROR',
-        'Foto bukti wajib dilampirkan untuk temuan NG atau PENDING (holding cek 100%).',
+        'Minimal 1 foto bukti wajib dilampirkan untuk temuan NG atau PENDING (holding cek 100%).',
         400,
       );
     }
@@ -164,7 +173,7 @@ qcInspectionRoutes.post(
           inspection_no, part_id, shift, qty_checked,
           qty_ok, qty_ng, qty_pending, qty_hatsu,
           defect_category_id, discrepancy_status,
-          catatan, foto_bukti, inspector_id, idempotency_key
+          catatan, foto_bukti, foto_bukti_list, inspector_id, idempotency_key
         ) VALUES (
           ${inspectionNo},
           ${body.part_id},
@@ -177,7 +186,8 @@ qcInspectionRoutes.post(
           ${body.defect_category_id ?? null},
           ${discrepancyStatus},
           ${body.catatan ?? null},
-          ${body.foto_bukti ?? null},
+          ${primaryPhoto},
+          ${photoList},
           ${user.id},
           ${idempotencyKey}
         )
@@ -189,12 +199,13 @@ qcInspectionRoutes.post(
       await tx`
         INSERT INTO public.stock_ledger (
           part_id, bucket, qty_pcs_delta, ref_type, ref_id,
-          idempotency_key, user_id, catatan, foto_bukti
+          idempotency_key, user_id, catatan, foto_bukti, foto_bukti_list
         ) VALUES (
           ${body.part_id}, 'BEFORE', ${-qtyChecked}, 'QC_INSPECT', ${insp.id},
           ${`${idempotencyKey}:BEFORE`}, ${user.id},
           ${body.catatan ?? `Inspeksi QC ${inspectionNo} Shift ${body.shift}`},
-          ${body.foto_bukti ?? null}
+          ${primaryPhoto},
+          ${photoList}
         )
       `;
 
@@ -210,12 +221,13 @@ qcInspectionRoutes.post(
         await tx`
           INSERT INTO public.stock_ledger (
             part_id, bucket, qty_pcs_delta, ref_type, ref_id,
-            idempotency_key, user_id, catatan, foto_bukti
+            idempotency_key, user_id, catatan, foto_bukti, foto_bukti_list
           ) VALUES (
             ${body.part_id}, ${dest.bucket}, ${dest.qty}, 'QC_INSPECT', ${insp.id},
             ${`${idempotencyKey}:${dest.bucket}`}, ${user.id},
             ${body.catatan ?? `Hasil QC ${inspectionNo} → ${dest.bucket}`},
-            ${body.foto_bukti ?? null}
+            ${primaryPhoto},
+            ${photoList}
           )
         `;
       }

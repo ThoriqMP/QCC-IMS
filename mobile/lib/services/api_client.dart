@@ -171,6 +171,34 @@ class ApiClient {
     return (summary: summary, rows: rows);
   }
 
+  Future<
+      ({
+        DailyPartStockModel part,
+        List<StockLedgerEntryModel> ledger,
+        List<PartDeliveryHistoryModel> deliveryNotes,
+      })> getPartStockDetail(
+    String partId, {
+    bool forceRefresh = false,
+  }) async {
+    final json = await _getJsonCached(
+      '/api/stock/parts/$partId',
+      forceRefresh: forceRefresh,
+    );
+    final data = json['data'] as Map<String, dynamic>;
+    final part = DailyPartStockModel.fromJson(
+      data['part'] as Map<String, dynamic>,
+    );
+    final ledger = ((data['ledger'] as List<dynamic>?) ?? [])
+        .map((e) => StockLedgerEntryModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+    final dns = ((data['delivery_notes'] as List<dynamic>?) ?? [])
+        .map(
+          (e) => PartDeliveryHistoryModel.fromJson(e as Map<String, dynamic>),
+        )
+        .toList();
+    return (part: part, ledger: ledger, deliveryNotes: dns);
+  }
+
   Future<Map<String, dynamic>> getStockDashboard({
     bool forceRefresh = false,
   }) async {

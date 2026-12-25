@@ -67,7 +67,7 @@ class _QcInspectionPageState extends State<_QcInspectionPage> {
   final _noteCtrl = TextEditingController();
   final _photoService = PhotoService();
 
-  PreparedEvidencePhoto? _photo;
+  final List<PreparedEvidencePhoto> _photos = [];
   bool _submitting = false;
   String? _inlineError;
   final String _idempotencyKey = const Uuid().v4();
@@ -105,11 +105,15 @@ class _QcInspectionPageState extends State<_QcInspectionPage> {
   }
 
   Future<void> _pickPhoto(ImageSource src) async {
+    if (_photos.length >= 6) {
+      setState(() => _inlineError = 'Maksimal 6 foto bukti per inspeksi.');
+      return;
+    }
     try {
       final p = await _photoService.pickAndCompress(source: src);
       if (p != null && mounted) {
         setState(() {
-          _photo = p;
+          _photos.add(p);
           _inlineError = null;
         });
       }
@@ -146,10 +150,10 @@ class _QcInspectionPageState extends State<_QcInspectionPage> {
       );
       return;
     }
-    if ((ngQty > 0 || pndQty > 0) && _photo == null) {
+    if ((ngQty > 0 || pndQty > 0) && _photos.isEmpty) {
       setState(
         () => _inlineError =
-            'Foto bukti WAJIB dilampirkan jika menyertakan NG atau PENDING.',
+            'Minimal 1 foto bukti WAJIB dilampirkan jika menyertakan NG atau PENDING.',
       );
       return;
     }
@@ -167,13 +171,14 @@ class _QcInspectionPageState extends State<_QcInspectionPage> {
     });
 
     try {
-      String? photoPath;
-      if (_photo != null) {
-        photoPath = await _photoService.uploadV2Photo(
+      final uploadedPaths = <String>[];
+      for (final p in _photos) {
+        final path = await _photoService.uploadV2Photo(
           api: widget.api,
           category: 'qc-evidence',
-          photo: _photo!,
+          photo: p,
         );
+        uploadedPaths.add(path);
       }
       await widget.api.postMutation(
         '/api/qc-inspections',
@@ -187,7 +192,8 @@ class _QcInspectionPageState extends State<_QcInspectionPage> {
           if (ngQty > 0 && _defectId != null) 'defect_category_id': _defectId,
           if (_noteCtrl.text.trim().isNotEmpty)
             'catatan': _noteCtrl.text.trim(),
-          if (photoPath != null) 'foto_bukti': photoPath,
+          if (uploadedPaths.isNotEmpty) 'foto_bukti': uploadedPaths.first,
+          if (uploadedPaths.isNotEmpty) 'foto_bukti_list': uploadedPaths,
         },
         idempotencyKey: _idempotencyKey,
       );
@@ -460,41 +466,54 @@ class _QcInspectionPageState extends State<_QcInspectionPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (_photo != null) ...[
-                        Stack(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(14),
-                              child: Image.memory(
-                                _photo!.bytes,
-                                height: 150,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                            Positioned(
-                              top: 8,
-                              right: 8,
-                              child: CircleAvatar(
-                                radius: 16,
-                                backgroundColor: Colors.black54,
-                                child: IconButton(
-                                  padding: EdgeInsets.zero,
-                                  icon: const Icon(
-                                    Icons.close,
-                                    size: 16,
-                                    color: Colors.white,
+                      if (_photos.isNotEmpty) ...[
+                        SizedBox(
+                          height: 112,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: _photos.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(width: 8),
+                            itemBuilder: (_, idx) {
+                              final item = _photos[idx];
+                              return Stack(
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Image.memory(
+                                      item.bytes,
+                                      width: 112,
+                                      height: 112,
+                                      fit: BoxFit.cover,
+                                    ),
                                   ),
-                                  onPressed: () =>
-                                      setState(() => _photo = null),
-                                ),
-                              ),
-                            ),
-                          ],
+                                  Positioned(
+                                    top: 4,
+                                    right: 4,
+                                    child: CircleAvatar(
+                                      radius: 13,
+                                      backgroundColor: Colors.black54,
+                                      child: IconButton(
+                                        padding: EdgeInsets.zero,
+                                        icon: const Icon(
+                                          Icons.close,
+                                          size: 14,
+                                          color: Colors.white,
+                                        ),
+                                        onPressed: () => setState(
+                                          () => _photos.removeAt(idx),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Foto terkompresi siap diunggah (${_photo!.sizeKb} KB)',
+                          '${_photos.length} foto siap diunggah (maks 6 foto)',
                           style: const TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,

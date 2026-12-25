@@ -87,6 +87,10 @@ class DailyPartStockModel {
     required this.balanceReady3dBox,
     required this.balancePipeline3dPcs,
     required this.balancePipeline3dBox,
+    this.lastMovementAt,
+    this.lastInboundAt,
+    this.lastOutboundAt,
+    this.lastQcAt,
   });
 
   final String partId;
@@ -111,6 +115,10 @@ class DailyPartStockModel {
   final double balanceReady3dBox;
   final int balancePipeline3dPcs;
   final double balancePipeline3dBox;
+  final String? lastMovementAt;
+  final String? lastInboundAt;
+  final String? lastOutboundAt;
+  final String? lastQcAt;
 
   factory DailyPartStockModel.fromJson(Map<String, dynamic> json) =>
       DailyPartStockModel(
@@ -136,6 +144,10 @@ class DailyPartStockModel {
         balanceReady3dBox: _asDouble(json['balance_ready_3d_box']),
         balancePipeline3dPcs: _asInt(json['balance_pipeline_3d_pcs'], 0),
         balancePipeline3dBox: _asDouble(json['balance_pipeline_3d_box']),
+        lastMovementAt: json['last_movement_at']?.toString(),
+        lastInboundAt: json['last_inbound_at']?.toString(),
+        lastOutboundAt: json['last_outbound_at']?.toString(),
+        lastQcAt: json['last_qc_at']?.toString(),
       );
 }
 
@@ -189,6 +201,7 @@ class DeliveryNoteModel {
     required this.direction,
     required this.sjDate,
     required this.counterpartyName,
+    this.transporterCompany,
     this.vehicleNo,
     this.driverName,
     required this.totalPallet,
@@ -206,6 +219,7 @@ class DeliveryNoteModel {
   final String direction; // INBOUND | OUTBOUND_REGULER | OUTBOUND_REPLACEMENT
   final String sjDate;
   final String counterpartyName;
+  final String? transporterCompany;
   final String? vehicleNo;
   final String? driverName;
   final int totalPallet;
@@ -224,6 +238,7 @@ class DeliveryNoteModel {
         direction: json['direction'] as String,
         sjDate: (json['sj_date'] ?? '').toString().split('T').first,
         counterpartyName: (json['counterparty_name'] as String?) ?? '-',
+        transporterCompany: json['transporter_company'] as String?,
         vehicleNo: json['vehicle_no'] as String?,
         driverName: json['driver_name'] as String?,
         totalPallet: _asInt(json['total_pallet'], 0),
@@ -285,6 +300,94 @@ class QaLabelModel {
         labeledAt: (json['labeled_at'] ?? '').toString(),
         labeledByName: (json['labeled_by_name'] as String?) ?? '-',
         voidReason: json['void_reason'] as String?,
+      );
+}
+
+class StockLedgerEntryModel {
+  const StockLedgerEntryModel({
+    required this.id,
+    required this.bucket,
+    required this.qtyPcsDelta,
+    required this.refType,
+    this.catatan,
+    this.fotoBukti,
+    this.fotoBuktiList = const [],
+    required this.createdAt,
+    required this.actorName,
+    this.approverName,
+  });
+
+  final String id;
+  final String bucket;
+  final int qtyPcsDelta;
+  final String refType;
+  final String? catatan;
+  final String? fotoBukti;
+  final List<String> fotoBuktiList;
+  final String createdAt;
+  final String actorName;
+  final String? approverName;
+
+  List<String> get allPhotos {
+    final set = <String>{...fotoBuktiList};
+    if (fotoBukti != null && fotoBukti!.isNotEmpty) set.add(fotoBukti!);
+    return set.toList();
+  }
+
+  factory StockLedgerEntryModel.fromJson(Map<String, dynamic> json) {
+    final rawList = (json['foto_bukti_list'] as List<dynamic>?) ?? const [];
+    return StockLedgerEntryModel(
+      id: json['id'] as String,
+      bucket: json['bucket'] as String,
+      qtyPcsDelta: _asInt(json['qty_pcs_delta'], 0),
+      refType: json['ref_type'] as String,
+      catatan: json['catatan'] as String?,
+      fotoBukti: json['foto_bukti'] as String?,
+      fotoBuktiList: rawList.map((e) => e.toString()).toList(),
+      createdAt: (json['created_at'] ?? '').toString(),
+      actorName: (json['actor_name'] as String?) ?? '-',
+      approverName: json['approver_name'] as String?,
+    );
+  }
+}
+
+class PartDeliveryHistoryModel {
+  const PartDeliveryHistoryModel({
+    required this.id,
+    required this.sjNo,
+    required this.direction,
+    required this.sjDate,
+    required this.counterpartyName,
+    this.transporterCompany,
+    this.vehicleNo,
+    this.driverName,
+    required this.qtyPcs,
+    required this.qtyBox,
+  });
+
+  final String id;
+  final String sjNo;
+  final String direction;
+  final String sjDate;
+  final String counterpartyName;
+  final String? transporterCompany;
+  final String? vehicleNo;
+  final String? driverName;
+  final int qtyPcs;
+  final double qtyBox;
+
+  factory PartDeliveryHistoryModel.fromJson(Map<String, dynamic> json) =>
+      PartDeliveryHistoryModel(
+        id: json['id'] as String,
+        sjNo: json['sj_no'] as String,
+        direction: json['direction'] as String,
+        sjDate: (json['sj_date'] ?? '').toString(),
+        counterpartyName: (json['counterparty_name'] as String?) ?? '-',
+        transporterCompany: json['transporter_company'] as String?,
+        vehicleNo: json['vehicle_no'] as String?,
+        driverName: json['driver_name'] as String?,
+        qtyPcs: _asInt(json['qty_pcs'], 0),
+        qtyBox: _asDouble(json['qty_box']),
       );
 }
 

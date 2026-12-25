@@ -2,9 +2,10 @@ import ExcelJS from 'exceljs';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { getSql } from '../db/client.js';
+import { AppError } from '../lib/errors.js';
 import { ok } from '../lib/response.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { parseQuery } from '../middleware/validate.js';
+import { parseQuery, parseUuidParam } from '../middleware/validate.js';
 import type { AppVariables, DailyPartStockRow } from '../types/domain.js';
 
 export const stockRoutes = new Hono<{ Variables: AppVariables }>();
@@ -78,6 +79,75 @@ stockRoutes.get('/daily', async (c) => {
   summary.total_box = Number(summary.total_box.toFixed(2));
 
   return ok(c, { summary, rows });
+});
+
+/**
+ * GET /api/stock/parts/:id
+ * Detail komprehensif 1 Part FG untuk halaman visualisasi Buku Stok Harian:
+ * - Saldo 5 bucket + tanggal masuk/QC/keluar terakhir
+ * - Riwayat pergerakan stok (`stock_ledger`) + foto bukti
+ * - Riwayat Surat Jalan Masuk/Keluar part ini
+ */
+stockRoutes.get('/parts/:id', async (c) => {
+  const partId = parseUuidParam(c, 'id');
+  const sql = getSql();
+
+  const [partRows, ledgerRows, sjRows] = await Promise.all([
+    sql<DailyPartStockRow[]>`
+      SELECT *
+      FROM public.v_daily_part_stock
+      WHERE part_id = ${partId}
+      LIMIT 1
+    `,
+    sql`
+      SELECT
+        sl.id,
+        sl.bucket,
+        sl.qty_pcs_delta,
+        sl.ref_type,
+        sl.catatan,
+        sl.foto_bukti,
+        sl.foto_bukti_list,
+        sl.created_at,
+        u.name AS actor_name,
+        ua.name AS approver_name
+      FROM public.stock_ledger sl
+      JOIN public.users u ON u.id = sl.user_id
+      LEFT JOIN public.users ua ON ua.id = sl.approved_by
+      WHERE sl.part_id = ${partId}
+      ORDER BY sl.created_at DESC
+      LIMIT 40
+    `,
+    sql`
+      SELECT
+        dn.id,
+        dn.sj_no,
+        dn.direction,
+        dn.sj_date::text AS sj_date,
+        dn.counterparty_name,
+        dn.transporter_company,
+        dn.vehicle_no,
+        dn.driver_name,
+        dni.qty_pcs,
+        dni.qty_box::text AS qty_box
+      FROM public.delivery_note_items dni
+      JOIN public.delivery_notes dn ON dn.id = dni.delivery_note_id
+      WHERE dni.part_id = ${partId}
+      ORDER BY dn.sj_date DESC, dn.created_at DESC
+      LIMIT 20
+    `,
+  ]);
+
+  const part = partRows[0];
+  if (!part) {
+    throw new AppError('NOT_FOUND', 'Part FG tidak ditemukan.', 404);
+  }
+
+  return ok(c, {
+    part,
+    ledger: ledgerRows,
+    delivery_notes: sjRows,
+  });
 });
 
 stockRoutes.get('/dashboard', async (c) => {

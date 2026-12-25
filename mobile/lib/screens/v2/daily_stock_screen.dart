@@ -3,7 +3,7 @@ import '../../models/models.dart';
 import '../../models/v2_models.dart';
 import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
-import 'qc_qa_ops_screen.dart';
+import 'part_stock_detail_screen.dart';
 
 /// Buku Stok Harian Real-Time (`v_daily_part_stock`) — pengganti Excel DOC-01.
 /// Menampilkan 5 bucket (`BEFORE`, `AFTER_CEK`, `PENDING`, `NG`, `HATSU`),
@@ -76,92 +76,38 @@ class _DailyStockScreenState extends State<DailyStockScreen> {
   }
 
   Future<void> _openPartAction(DailyPartStockModel part) async {
-    final role = widget.user.role;
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.bg,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '${part.internalCode ?? '-'} • ${part.partName}',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                '${part.partNo} (Lot ${part.lotSize} pcs/box)',
-                style:
-                    const TextStyle(fontSize: 12, color: AppColors.textMuted),
-              ),
-              const SizedBox(height: 14),
-              if (role == 'qc_operator' || role == 'leader')
-                ListTile(
-                  leading: const Icon(Icons.fact_check_rounded,
-                      color: AppColors.moss),
-                  title: const Text('Input Inspeksi QC'),
-                  subtitle:
-                      Text('Saldo BEFORE tersedia: ${part.beforePcs} pcs'),
-                  enabled: part.beforePcs > 0,
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    showQcInspectionSheet(
-                      context,
-                      api: widget.api,
-                      initialPart: part,
-                      stockRows: _rows,
-                    );
-                  },
-                ),
-              if (role == 'qa_admin' || role == 'leader')
-                ListTile(
-                  leading: const Icon(Icons.qr_code_2_rounded,
-                      color: AppColors.emerald),
-                  title: const Text('Terbitkan & Cetak Label QA Pass'),
-                  subtitle:
-                      Text('Saldo AFTER CEK tersedia: ${part.afterCekPcs} pcs'),
-                  enabled: part.afterCekPcs > 0,
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    showQaLabelSheet(
-                      context,
-                      api: widget.api,
-                      initialPart: part,
-                      stockRows: _rows,
-                    );
-                  },
-                ),
-              if (role == 'leader' &&
-                  (part.pendingPcs > 0 || part.hatsuPcs > 0))
-                ListTile(
-                  leading: const Icon(Icons.verified_user_rounded,
-                      color: AppColors.amber),
-                  title: const Text('Approval Leader (PENDING / HATSU)'),
-                  subtitle: Text(
-                    'PENDING: ${part.pendingPcs} pcs • HATSU: ${part.hatsuPcs} pcs',
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    showLeaderResolveSheet(
-                      context,
-                      api: widget.api,
-                      part: part,
-                    );
-                  },
-                ),
-            ],
-          ),
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PartStockDetailScreen(
+          api: widget.api,
+          user: widget.user,
+          initialPart: part,
+          allStockRows: _rows,
         ),
       ),
     );
+  }
+
+  String _shortDate(String? iso) {
+    if (iso == null || iso.isEmpty) return '-';
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return iso.length >= 10 ? iso.substring(0, 10) : iso;
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+    return '${dt.day} ${months[dt.month - 1]}';
   }
 
   @override
@@ -385,6 +331,34 @@ class _DailyStockScreenState extends State<DailyStockScreen> {
                                 style: const TextStyle(
                                   fontSize: 11,
                                   color: AppColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.schedule_rounded,
+                                size: 12.5,
+                                color: AppColors.textMuted,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  'Masuk: ${_shortDate(r.lastInboundAt)}  •  Keluar: ${_shortDate(r.lastOutboundAt)}',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                              ),
+                              const Text(
+                                'Detail ›',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.emerald,
                                 ),
                               ),
                             ],
