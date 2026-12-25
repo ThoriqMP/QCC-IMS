@@ -1,7 +1,4 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../models/models.dart';
 import '../../models/v2_models.dart';
 import '../../services/api_client.dart';
@@ -9,6 +6,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/ui_helpers.dart';
 import 'fg_part_management_screen.dart';
 import 'qc_qa_ops_screen.dart';
+import 'stock_report_screen.dart';
 
 /// Beranda utama QCC-IMS v2.0 (QC Finish Good, QA Labeling & Surat Jalan).
 /// Menampilkan menu cepat 3x2 sesuai role, ringkasan 5 bucket stok harian,
@@ -37,7 +35,6 @@ class V2HomeScreen extends StatefulWidget {
 
 class _V2HomeScreenState extends State<V2HomeScreen> {
   bool _loading = true;
-  bool _exporting = false;
   String? _error;
   StockSummaryModel? _summary;
   List<DailyPartStockModel> _rows = [];
@@ -82,27 +79,16 @@ class _V2HomeScreenState extends State<V2HomeScreen> {
     }
   }
 
-  Future<void> _exportExcel() async {
-    if (_exporting) return;
-    setState(() => _exporting = true);
-    try {
-      final bytes = await widget.api.downloadBytes('/api/stock/export');
-      final dir = await getTemporaryDirectory();
-      final dateStr = DateTime.now().toIso8601String().substring(0, 10);
-      final file = File('${dir.path}/DATA-STOCK-HARIAN-QCC-$dateStr.xlsx');
-      await file.writeAsBytes(bytes, flush: true);
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        text: 'Data Stock Harian QC Finish Good ($dateStr)',
-      );
-    } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
-      }
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
+  void _openReport() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StockReportScreen(
+          api: widget.api,
+          user: widget.user,
+        ),
+      ),
+    );
   }
 
   String _initials(String name) {
@@ -281,21 +267,19 @@ class _V2HomeScreenState extends State<V2HomeScreen> {
                     ),
                   if (role == 'leader')
                     _BentoAction(
-                      icon: _exporting
-                          ? Icons.hourglass_top_rounded
-                          : Icons.download_rounded,
+                      icon: Icons.bar_chart_rounded,
                       color: AppColors.moss,
                       tint: AppColors.limeSoft,
-                      label: 'Excel DOC-01',
-                      onTap: _exportExcel,
+                      label: 'Lihat Laporan',
+                      onTap: _openReport,
                     )
                   else
                     _BentoAction(
-                      icon: Icons.receipt_long_rounded,
+                      icon: Icons.bar_chart_rounded,
                       color: AppColors.amber,
                       tint: AppColors.amberSoft,
-                      label: 'Surat Jalan',
-                      onTap: widget.onJumpToDelivery,
+                      label: 'Lihat Laporan',
+                      onTap: _openReport,
                     ),
                 ],
               ),

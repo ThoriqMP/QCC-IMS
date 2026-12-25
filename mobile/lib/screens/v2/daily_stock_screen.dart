@@ -4,6 +4,7 @@ import '../../models/v2_models.dart';
 import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
 import 'part_stock_detail_screen.dart';
+import 'stock_report_screen.dart';
 
 /// Buku Stok Harian Real-Time (`v_daily_part_stock`) — pengganti Excel DOC-01.
 /// Menampilkan 5 bucket (`BEFORE`, `AFTER_CEK`, `PENDING`, `NG`, `HATSU`),
@@ -123,20 +124,46 @@ class _DailyStockScreenState extends State<DailyStockScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 112),
             children: [
-              const Text(
-                'Buku Stok Harian',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textDark,
-                ),
-              ),
-              Text(
-                s == null
-                    ? 'Memuat 37 part Finish Good...'
-                    : '${s.totalParts} part • Total ${s.totalPcs} pcs (${s.totalBox.toStringAsFixed(0)} box)',
-                style:
-                    const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Buku Stok Harian',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                        Text(
+                          s == null
+                              ? 'Memuat part Finish Good...'
+                              : '${s.totalParts} part • Total ${s.totalPcs} pcs (${s.totalBox.toStringAsFixed(0)} box)',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => StockReportScreen(
+                          api: widget.api,
+                          user: widget.user,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.bar_chart_rounded, size: 18),
+                    label: const Text('Lihat Laporan'),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
 
