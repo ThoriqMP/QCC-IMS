@@ -652,39 +652,31 @@ class _StockReportScreenState extends State<StockReportScreen> {
               ),
               const SizedBox(height: 14),
 
-              // 6. Pratinjau Tabel Format DOC-01 (Geser Horizontal)
+              // 6. Daftar Part dengan Temuan NG (Card Mobile-Friendly)
               SoftCard(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(16),
                 radius: 20,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Pratinjau Tabel DOC-01',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.textDark,
-                          ),
-                        ),
-                        Text(
-                          'Geser kanan →',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.emerald.withAlpha(200),
-                          ),
-                        ),
-                      ],
+                    const Text(
+                      'Daftar Part dengan Saldo NG',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Ketuk part untuk melihat detail & foto bukti NG',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                     const SizedBox(height: 10),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: _Doc01PreviewTable(rows: _rows, summary: s),
-                    ),
+                    ..._buildNgPartCards(),
                   ],
                 ),
               ),
@@ -733,6 +725,110 @@ class _StockReportScreenState extends State<StockReportScreen> {
         ),
       ),
     );
+  }
+
+  List<Widget> _buildNgPartCards() {
+    final ngParts = _rows.where((r) => r.ngPcs > 0).toList()
+      ..sort((a, b) => b.ngPcs.compareTo(a.ngPcs));
+    if (ngParts.isEmpty) {
+      return [
+        const Text(
+          'Tidak ada saldo NG saat ini.',
+          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+        ),
+      ];
+    }
+    return ngParts.map((p) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => PartStockDetailScreen(
+                api: widget.api,
+                user: widget.user,
+                initialPart: p,
+                allStockRows: _rows,
+              ),
+            ),
+          ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.bg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderSoft),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.dangerSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    p.internalCode ?? '-',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        p.partName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
+                      ),
+                      Text(
+                        p.partNo,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.danger,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${_fmtInt(p.ngPcs)} NG',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }).toList();
   }
 
   List<Widget> _buildParetoBars() {
@@ -1027,184 +1123,6 @@ class _ReadinessCard extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _Doc01PreviewTable extends StatelessWidget {
-  const _Doc01PreviewTable({required this.rows, required this.summary});
-
-  final List<DailyPartStockModel> rows;
-  final StockSummaryModel summary;
-
-  @override
-  Widget build(BuildContext context) {
-    const headerGreen = Color(0xFF92D050);
-    const beforeBoxBg = Color(0xFFC6E0B4);
-    const afterBoxBg = Color(0xFFFFD966);
-    const yellowBg = Color(0xFFFFFF99);
-
-    return Table(
-      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-      border: TableBorder.all(color: const Color(0xFFCCCCCC), width: 0.7),
-      columnWidths: const {
-        0: FixedColumnWidth(36), // NO
-        1: FixedColumnWidth(46), // CODE
-        2: FixedColumnWidth(138), // PART NAME
-        3: FixedColumnWidth(42), // Lot
-        4: FixedColumnWidth(58), // BEFORE pcs
-        5: FixedColumnWidth(42), // BEFORE box
-        6: FixedColumnWidth(58), // AFTER pcs
-        7: FixedColumnWidth(42), // AFTER box
-        8: FixedColumnWidth(62), // TOTAL
-        9: FixedColumnWidth(48), // Qty Box
-        10: FixedColumnWidth(52), // PENDING
-        11: FixedColumnWidth(48), // NG
-        12: FixedColumnWidth(50), // HATSU
-        13: FixedColumnWidth(66), // SUB TOTAL
-        14: FixedColumnWidth(62), // Target 3H
-        15: FixedColumnWidth(68), // Balance 3H
-      },
-      children: [
-        TableRow(
-          children: [
-            _tCell('NO', bold: true, center: true),
-            _tCell('CODE', bold: true, center: true),
-            _tCell('PART NAME', bold: true, center: true),
-            _tCell('Lot', bold: true, center: true),
-            _tCell('BEFORE', bold: true, center: true, bg: headerGreen),
-            _tCell('Box', bold: true, center: true, bg: headerGreen),
-            _tCell('AFTER', bold: true, center: true, bg: headerGreen),
-            _tCell('Box', bold: true, center: true, bg: headerGreen),
-            _tCell('TOTAL', bold: true, center: true),
-            _tCell('Box', bold: true, center: true),
-            _tCell('PND', bold: true, center: true, bg: yellowBg),
-            _tCell('NG', bold: true, center: true, bg: yellowBg),
-            _tCell('HATSU', bold: true, center: true, bg: yellowBg),
-            _tCell('SUB TOT', bold: true, center: true, bg: headerGreen),
-            _tCell('Tgt 3H', bold: true, center: true),
-            _tCell('Bal 3H', bold: true, center: true),
-          ],
-        ),
-        ...rows.map((r) {
-          final neg = r.balancePipeline3dPcs < 0;
-          return TableRow(
-            children: [
-              _tCell('${r.sortOrder}', center: true),
-              _tCell(r.internalCode ?? '-', center: true),
-              _tCell(r.partName),
-              _tCell('${r.lotSize}', center: true),
-              _tCell(_fmtInt(r.beforePcs), right: true),
-              _tCell(
-                r.beforeBox.toStringAsFixed(0),
-                right: true,
-                bg: beforeBoxBg,
-              ),
-              _tCell(_fmtInt(r.afterCekPcs), right: true),
-              _tCell(
-                r.afterCekBox.toStringAsFixed(0),
-                right: true,
-                bg: afterBoxBg,
-              ),
-              _tCell(_fmtInt(r.totalPcs), right: true),
-              _tCell(r.qtyBoxOtomatis.toStringAsFixed(0), right: true),
-              _tCell(
-                r.pendingPcs > 0 ? _fmtInt(r.pendingPcs) : '',
-                right: true,
-                bg: yellowBg,
-              ),
-              _tCell(_fmtInt(r.ngPcs), right: true, bg: yellowBg),
-              _tCell(_fmtInt(r.hatsuPcs), right: true, bg: yellowBg),
-              _tCell(_fmtInt(r.subTotalAllPcs), right: true),
-              _tCell(_fmtInt(r.target3dQty), right: true),
-              _tCell(
-                _fmtInt(r.balancePipeline3dPcs),
-                right: true,
-                color: neg ? const Color(0xFFC00000) : AppColors.textDark,
-              ),
-            ],
-          );
-        }),
-        // Baris SUMMARY
-        TableRow(
-          decoration: const BoxDecoration(color: Color(0xFFF3F4F6)),
-          children: [
-            _tCell(''),
-            _tCell(''),
-            _tCell('SUMMARY', bold: true),
-            _tCell(''),
-            _tCell(_fmtInt(summary.beforePcs), bold: true, right: true),
-            _tCell(''),
-            _tCell(_fmtInt(summary.afterCekPcs), bold: true, right: true),
-            _tCell(''),
-            _tCell(_fmtInt(summary.totalPcs), bold: true, right: true),
-            _tCell(summary.totalBox.toStringAsFixed(0),
-                bold: true, right: true),
-            _tCell(_fmtInt(summary.pendingPcs), bold: true, right: true),
-            _tCell(_fmtInt(summary.ngPcs), bold: true, right: true),
-            _tCell(_fmtInt(summary.hatsuPcs), bold: true, right: true),
-            _tCell(_fmtInt(summary.grandTotalPcs), bold: true, right: true),
-            _tCell(''),
-            _tCell(''),
-          ],
-        ),
-        // Baris GRAND TOTAL (Hitam teks putih sesuai DOC-01)
-        TableRow(
-          decoration: const BoxDecoration(color: Colors.black),
-          children: [
-            _tCell(''),
-            _tCell(''),
-            _tCell('GRAND TOTAL', bold: true, color: Colors.white),
-            _tCell(''),
-            _tCell(''),
-            _tCell(''),
-            _tCell(''),
-            _tCell(''),
-            _tCell('Pcs', bold: true, center: true, color: Colors.white),
-            _tCell(''),
-            _tCell(''),
-            _tCell(''),
-            _tCell(''),
-            _tCell(
-              _fmtInt(summary.grandTotalPcs),
-              bold: true,
-              right: true,
-              color: Colors.white,
-            ),
-            _tCell(''),
-            _tCell(''),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _tCell(
-    String text, {
-    bool bold = false,
-    bool center = false,
-    bool right = false,
-    Color? bg,
-    Color? color,
-  }) {
-    return Container(
-      color: bg,
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: center
-            ? TextAlign.center
-            : right
-                ? TextAlign.right
-                : TextAlign.left,
-        style: TextStyle(
-          fontSize: 10.5,
-          fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
-          color: color ?? AppColors.textDark,
-        ),
       ),
     );
   }

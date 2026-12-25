@@ -320,7 +320,7 @@ stockRoutes.get('/export', requireRole('leader'), async (c) => {
   const shift = query.shift;
 
   const sql = getSql();
-  const [stockRows, sjRows, paretoRows] = await Promise.all([
+  const [stockRows, sjRows, paretoRows, paretoPartRows] = await Promise.all([
     sql<DailyPartStockRow[]>`
       SELECT *
       FROM public.v_daily_part_stock
@@ -358,16 +358,51 @@ stockRoutes.get('/export', requireRole('leader'), async (c) => {
       ORDER BY dn.sj_date DESC, dn.created_at DESC
       LIMIT 200
     `,
-    sql<{ defect_name: string; total_ng_pcs: number; count_cases: number }[]>`
+    sql<{
+      defect_name: string;
+      total_ng_pcs: number;
+      count_cases: number;
+      affected_parts: string | null;
+    }[]>`
       SELECT
         COALESCE(dc.name, 'Tanpa Kategori') AS defect_name,
         COALESCE(SUM(qi.qty_ng), 0)::int AS total_ng_pcs,
-        COUNT(*)::int AS count_cases
+        COUNT(*)::int AS count_cases,
+        STRING_AGG(
+          DISTINCT COALESCE(fp.internal_code, '-') || ' (' || fp.part_name || ')',
+          ', '
+          ORDER BY COALESCE(fp.internal_code, '-') || ' (' || fp.part_name || ')'
+        ) AS affected_parts
       FROM public.qc_inspections qi
+      JOIN public.fg_parts fp ON fp.id = qi.part_id
       LEFT JOIN public.defect_categories dc ON dc.id = qi.defect_category_id
       WHERE qi.qty_ng > 0
       GROUP BY dc.name
       ORDER BY total_ng_pcs DESC
+    `,
+    sql<{
+      part_id: string;
+      internal_code: string | null;
+      part_no: string;
+      part_name: string;
+      defect_name: string;
+      total_ng_pcs: number;
+      count_cases: number;
+    }[]>`
+      SELECT
+        fp.id AS part_id,
+        fp.internal_code,
+        fp.part_no,
+        fp.part_name,
+        COALESCE(dc.name, 'Tanpa Kategori') AS defect_name,
+        COALESCE(SUM(qi.qty_ng), 0)::int AS total_ng_pcs,
+        COUNT(*)::int AS count_cases
+      FROM public.qc_inspections qi
+      JOIN public.fg_parts fp ON fp.id = qi.part_id
+      LEFT JOIN public.defect_categories dc ON dc.id = qi.defect_category_id
+      WHERE qi.qty_ng > 0
+      GROUP BY fp.id, fp.internal_code, fp.part_no, fp.part_name, dc.name
+      ORDER BY total_ng_pcs DESC, fp.internal_code ASC
     `,
   ]);
 
@@ -709,17 +744,126 @@ stockRoutes.get('/export', requireRole('leader'), async (c) => {
   }
 
   // =========================================================================
-  // Sheet 4: Pareto Defect NG
+  // Sheet 4: Pareto Defect NG + Rincian Code Part dengan NG
   // =========================================================================
   const ws3 = wb.addWorksheet('PARETO DEFECT NG');
   ws3.columns = [
-    { header: 'Kategori Defect', key: 'defect_name', width: 28 },
-    { header: 'Total NG (Pcs)', key: 'total_ng_pcs', width: 16 },
-    { header: 'Jumlah Kejadian', key: 'count_cases', width: 16 },
+    { width: 12 }, // A: CODE / Kategori
+    { width: 20 }, // B: PART NO / Total NG
+    { width: 26 }, // C: PART NAME / Kejadian
+    { width: 26 }, // D: Kategori Defect / Code Part Terdampak
+    { width: 16 }, // E: Total NG (Pcs)
+    { width: 16 }, // F: Jumlah Kejadian
   ];
-  ws3.getRow(1).font = { bold: true };
+
+  // Bagian A: Daftar Code Part yang Memiliki Saldo NG Aktif
+  const ngStockParts = stockRows
+    .filter((r) => Number(r.ng_pcs) > 0)
+    .sort((a, b) => Number(b.ng_pcs) - Number(a.ng_pcs));
+
+  const defectByPart = new Map<string, string[]>();
+  for (const pp of paretoPartRows) {
+    const list = defectByPart.get(pp.part_id) ?? [];
+    list.push(`${pp.defect_name} (${pp.total_ng_pcs} pcs)`);
+    defectByPart.set(pp.part_id, list);
+  }
+
+  const titleA = ws3.addRow(['DAFTAR CODE PART DENGAN SALDO NG AKTIF']);
+  titleA.font = { bold: true, size: 11 };
+  const hdrA = ws3.addRow([
+    'CODE',
+    'PART NO',
+    'PART NAME',
+    'Kategori Defect Tercatat',
+    'Saldo NG (Pcs)',
+    'Lot Size',
+  ]);
+  hdrA.font = { bold: true };
+  for (let col = 1; col <= 6; col++) {
+    hdrA.getCell(col).fill = fillYellow;
+    hdrA.getCell(col).border = thinBorder;
+  }
+
+  for (const r of ngStockParts) {
+    const defectNotes =
+      defectByPart.get(r.part_id)?.join(', ') ?? 'Saldo NG (Belum dikategori)';
+    const row = ws3.addRow([
+      r.internal_code ?? '-',
+      r.part_no,
+      r.part_name,
+      defectNotes,
+      Number(r.ng_pcs),
+      r.lot_size,
+    ]);
+    row.getCell(5).numFmt = '#,##0';
+    for (let col = 1; col <= 6; col++) {
+      row.getCell(col).border = thinBorder;
+    }
+  }
+  if (ngStockParts.length === 0) {
+    ws3.addRow(['-', '-', 'Tidak ada saldo NG aktif', '-', 0, 0]);
+  }
+
+  ws3.addRow([]);
+
+  // Bagian B: Ringkasan Pareto per Kategori Defect (+ Daftar Code Part)
+  const titleB = ws3.addRow(['RINGKASAN PARETO PER KATEGORI DEFECT']);
+  titleB.font = { bold: true, size: 11 };
+  const hdrB = ws3.addRow([
+    'Kategori Defect',
+    'Total NG (Pcs)',
+    'Jumlah Kejadian',
+    'Code Part Terdampak',
+  ]);
+  hdrB.font = { bold: true };
+  for (let col = 1; col <= 4; col++) {
+    hdrB.getCell(col).fill = fillHeaderGreen;
+    hdrB.getCell(col).border = thinBorder;
+  }
   for (const p of paretoRows) {
-    ws3.addRow(p);
+    const row = ws3.addRow([
+      p.defect_name,
+      p.total_ng_pcs,
+      p.count_cases,
+      p.affected_parts ?? '-',
+    ]);
+    row.getCell(2).numFmt = '#,##0';
+    for (let col = 1; col <= 4; col++) {
+      row.getCell(col).border = thinBorder;
+    }
+  }
+
+  ws3.addRow([]);
+
+  // Bagian C: Rincian Inspeksi NG per Code Part & Kategori Defect
+  const titleC = ws3.addRow(['RINCIAN INSPEKSI NG PER CODE PART & DEFECT']);
+  titleC.font = { bold: true, size: 11 };
+  const hdrC = ws3.addRow([
+    'CODE',
+    'PART NO',
+    'PART NAME',
+    'Kategori Defect',
+    'Total NG (Pcs)',
+    'Jumlah Kejadian',
+  ]);
+  hdrC.font = { bold: true };
+  for (let col = 1; col <= 6; col++) {
+    hdrC.getCell(col).fill = fillBeforeBox;
+    hdrC.getCell(col).border = thinBorder;
+  }
+  for (const pp of paretoPartRows) {
+    const row = ws3.addRow([
+      pp.internal_code ?? '-',
+      pp.part_no,
+      pp.part_name,
+      pp.defect_name,
+      pp.total_ng_pcs,
+      pp.count_cases,
+    ]);
+    row.getCell(5).numFmt = '#,##0';
+    for (let col = 1; col <= 6; col++) {
+      row.getCell(col).border = thinBorder;
+    }
   }
 
   const buffer = await wb.xlsx.writeBuffer();
