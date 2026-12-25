@@ -141,6 +141,18 @@ class ApiClient {
         .toList();
   }
 
+  Future<void> createDefectCategory({
+    required String code,
+    required String name,
+  }) async {
+    await _requestJson(
+      'POST',
+      '/api/defect-categories',
+      body: {'code': code.trim().toUpperCase(), 'name': name.trim()},
+    );
+    invalidateCache();
+  }
+
   Future<({StockSummaryModel summary, List<DailyPartStockModel> rows})>
       getDailyStock({
     String? search,

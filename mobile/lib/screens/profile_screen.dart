@@ -4,6 +4,7 @@ import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/draft_store.dart';
 import '../theme/app_theme.dart';
+import 'v2/fg_part_management_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -109,6 +110,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 '${widget.user.lokasi ?? '-'}',
               ),
               isThreeLine: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: AppColors.emeraldSoft,
+                child:
+                    Icon(Icons.inventory_2_rounded, color: AppColors.emerald),
+              ),
+              title: const Text(
+                'Manajemen Produk FG & Defect',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                widget.user.role == 'leader'
+                    ? 'Tambah/edit jenis produk FG, Lot Size & kategori defect'
+                    : 'Lihat katalog jenis produk FG yang diinspeksi',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => FgPartManagementScreen(
+                    api: widget.api,
+                    user: widget.user,
+                  ),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 16),

@@ -59,6 +59,7 @@ class _QcInspectionPageState extends State<_QcInspectionPage> {
   List<DefectCategoryModel> _defects = [];
   String? _defectId;
   int _shift = 1;
+  DateTime _inspectedDate = DateTime.now();
 
   final _okCtrl = TextEditingController(text: '0');
   final _pendingCtrl = TextEditingController(text: '0');
@@ -185,6 +186,8 @@ class _QcInspectionPageState extends State<_QcInspectionPage> {
         {
           'part_id': _selectedPart.partId,
           'shift': _shift,
+          'inspected_date':
+              '${_inspectedDate.year.toString().padLeft(4, '0')}-${_inspectedDate.month.toString().padLeft(2, '0')}-${_inspectedDate.day.toString().padLeft(2, '0')}',
           'qty_ok': okQty,
           'qty_pending': pndQty,
           'qty_ng': ngQty,
@@ -266,9 +269,55 @@ class _QcInspectionPageState extends State<_QcInspectionPage> {
                 ),
                 const SizedBox(height: 16),
 
-                // 2. Shift Kerja
-                const _SectionLabel('2. Shift Inspeksi'),
+                // 2. Tanggal & Shift Inspeksi
+                const _SectionLabel('2. Tanggal & Shift Inspeksi'),
                 const SizedBox(height: 8),
+                SoftCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  radius: 16,
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _inspectedDate,
+                      firstDate: DateTime(2024),
+                      lastDate: DateTime(2030),
+                    );
+                    if (picked != null && mounted) {
+                      setState(() => _inspectedDate = picked);
+                    }
+                  },
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.calendar_today_rounded,
+                        size: 18,
+                        color: AppColors.emerald,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '${_inspectedDate.day}/${_inspectedDate.month}/${_inspectedDate.year}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ),
+                      const Text(
+                        'Ubah Tanggal',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.emerald,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     for (final s in const [1, 2, 3]) ...[

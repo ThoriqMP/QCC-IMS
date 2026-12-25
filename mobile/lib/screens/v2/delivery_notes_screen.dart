@@ -461,6 +461,7 @@ class _InboundSjPage extends StatefulWidget {
 class _InboundSjPageState extends State<_InboundSjPage> {
   final _sjNoCtrl = TextEditingController();
   final _palletCtrl = TextEditingController(text: '0');
+  DateTime _sjDate = DateTime.now();
   String _originType = 'REGULER_PRO';
   late List<_InboundLine> _lines;
   PreparedEvidencePhoto? _photo;
@@ -599,6 +600,7 @@ class _InboundSjPageState extends State<_InboundSjPage> {
         '/api/delivery-notes/inbound',
         {
           'sj_no': sjNo,
+          'sj_date': _formatIsoDate(_sjDate),
           'origin_type': _originType,
           'total_pallet': int.tryParse(_palletCtrl.text) ?? 0,
           if (photoPath != null) 'attachment_photo': photoPath,
@@ -663,13 +665,29 @@ class _InboundSjPageState extends State<_InboundSjPage> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      TextField(
-                        controller: _palletCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Total Palet',
-                          isDense: true,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: _SjDatePickerTile(
+                              label: 'Tanggal SJ Masuk',
+                              date: _sjDate,
+                              onPicked: (d) => setState(() => _sjDate = d),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: _palletCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Total Palet',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -1094,6 +1112,7 @@ class _OutboundLine {
 
 class _OutboundSjPageState extends State<_OutboundSjPage> {
   String _direction = 'OUTBOUND_REGULER';
+  DateTime _sjDate = DateTime.now();
   late List<_OutboundLine> _lines;
   final _transporterCtrl = TextEditingController();
   final _vehicleCtrl = TextEditingController(text: 'B 9851 FFX');
@@ -1212,6 +1231,7 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
         '/api/delivery-notes/outbound',
         {
           'direction': _direction,
+          'sj_date': _formatIsoDate(_sjDate),
           'transporter_company': _transporterCtrl.text.trim(),
           'vehicle_no': _vehicleCtrl.text.trim(),
           'driver_name': _driverCtrl.text.trim(),
@@ -1591,13 +1611,29 @@ class _OutboundSjPageState extends State<_OutboundSjPage> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      TextField(
-                        controller: _palletCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Total Palet',
-                          isDense: true,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: _SjDatePickerTile(
+                              label: 'Tanggal SJ Keluar',
+                              date: _sjDate,
+                              onPicked: (d) => setState(() => _sjDate = d),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: _palletCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Total Palet',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -1685,6 +1721,107 @@ class _SjStickyBar extends StatelessWidget {
               onPressed: onPressed,
               icon: Icon(icon),
               label: Text(label),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _formatIsoDate(DateTime d) {
+  final y = d.year.toString().padLeft(4, '0');
+  final m = d.month.toString().padLeft(2, '0');
+  final day = d.day.toString().padLeft(2, '0');
+  return '$y-$m-$day';
+}
+
+String _formatHumanDate(DateTime d) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+  return '${d.day.toString().padLeft(2, '0')} ${months[d.month - 1]} ${d.year}';
+}
+
+class _SjDatePickerTile extends StatelessWidget {
+  const _SjDatePickerTile({
+    required this.label,
+    required this.date,
+    required this.onPicked,
+  });
+
+  final String label;
+  final DateTime date;
+  final ValueChanged<DateTime> onPicked;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () async {
+        final now = DateTime.now();
+        final picked = await showDatePicker(
+          context: context,
+          initialDate: date,
+          firstDate: DateTime(now.year - 2),
+          lastDate: DateTime(now.year + 2),
+        );
+        if (picked != null) onPicked(picked);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.bg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.borderSoft),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.calendar_today_rounded,
+              size: 16,
+              color: AppColors.emerald,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  Text(
+                    _formatHumanDate(date),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.edit_calendar_rounded,
+              size: 16,
+              color: AppColors.textMuted,
             ),
           ],
         ),

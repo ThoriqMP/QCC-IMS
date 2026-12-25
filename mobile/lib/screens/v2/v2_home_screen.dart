@@ -7,6 +7,7 @@ import '../../models/v2_models.dart';
 import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/ui_helpers.dart';
+import 'fg_part_management_screen.dart';
 import 'qc_qa_ops_screen.dart';
 
 /// Beranda utama QCC-IMS v2.0 (QC Finish Good, QA Labeling & Surat Jalan).
@@ -254,13 +255,30 @@ class _V2HomeScreenState extends State<V2HomeScreen> {
                       label: 'SJ Keluar',
                       onTap: widget.onOpenCreateOutbound,
                     ),
-                  _BentoAction(
-                    icon: Icons.table_chart_rounded,
-                    color: AppColors.textDark,
-                    tint: AppColors.bg,
-                    label: 'Stok Harian',
-                    onTap: widget.onJumpToStock,
-                  ),
+                  if (role == 'leader')
+                    _BentoAction(
+                      icon: Icons.inventory_2_rounded,
+                      color: AppColors.textDark,
+                      tint: AppColors.bg,
+                      label: 'Master Produk',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => FgPartManagementScreen(
+                            api: widget.api,
+                            user: widget.user,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    _BentoAction(
+                      icon: Icons.table_chart_rounded,
+                      color: AppColors.textDark,
+                      tint: AppColors.bg,
+                      label: 'Stok Harian',
+                      onTap: widget.onJumpToStock,
+                    ),
                   if (role == 'leader')
                     _BentoAction(
                       icon: _exporting

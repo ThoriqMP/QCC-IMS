@@ -23,6 +23,7 @@ const CreateInspectionSchema = z
   .object({
     part_id: z.string().uuid('part_id wajib UUID valid'),
     shift: z.coerce.number().int().min(1).max(3).default(1),
+    inspected_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     qty_ok: z.coerce.number().int().min(0).default(0),
     qty_pending: z.coerce.number().int().min(0).default(0),
     qty_ng: z.coerce.number().int().min(0).default(0),
@@ -162,11 +163,12 @@ qcInspectionRoutes.post(
         );
       }
 
-      const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const inspDate = body.inspected_date ?? new Date().toISOString().slice(0, 10);
+      const dateTag = inspDate.replace(/-/g, '');
       const seqRows = await tx<{ cnt: number }[]>`
         SELECT (COUNT(*) + 1)::int AS cnt
         FROM public.qc_inspections
-        WHERE inspected_date = CURRENT_DATE
+        WHERE inspected_date = ${inspDate}::date
       `;
       const inspectionNo = `QC-${dateTag}-${String(seqRows[0]?.cnt ?? 1).padStart(3, '0')}`;
       const discrepancyStatus =
@@ -174,7 +176,7 @@ qcInspectionRoutes.post(
 
       const inserted = await tx<{ id: string; inspection_no: string }[]>`
         INSERT INTO public.qc_inspections (
-          inspection_no, part_id, shift, qty_checked,
+          inspection_no, part_id, shift, inspected_date, qty_checked,
           qty_ok, qty_ng, qty_pending, qty_hatsu,
           defect_category_id, discrepancy_status,
           catatan, foto_bukti, foto_bukti_list, inspector_id, idempotency_key
@@ -182,6 +184,7 @@ qcInspectionRoutes.post(
           ${inspectionNo},
           ${body.part_id},
           ${body.shift},
+          ${inspDate}::date,
           ${qtyChecked},
           ${body.qty_ok},
           ${body.qty_ng},
