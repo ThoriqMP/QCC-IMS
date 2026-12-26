@@ -207,7 +207,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       backgroundColor: AppColors.bg,
       appBar: AppBar(
         title: Text(
-          _unreadCount > 0 ? 'Notifikasi ($_unreadCount)' : 'Bank Notifikasi',
+          _unreadCount > 0 ? 'Notifikasi ($_unreadCount)' : 'Notifikasi',
         ),
         actions: [
           if (_unreadCount > 0)
