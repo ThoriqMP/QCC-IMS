@@ -79,16 +79,39 @@ export interface PushPayload {
   data?: Record<string, string>;
 }
 
+export interface PushDeliveryReport {
+  configured: boolean;
+  targeted: number;
+  sent: number;
+  failed: number;
+  errors: string[];
+}
+
 /**
  * Mengirim push notification real-time via FCM HTTP v1 API ke perangkat aktif
  * milik role target. Bersifat aman (no-op jika FIREBASE_* belum dikonfigurasi
  * atau saat NODE_ENV=test) dan otomatis menonaktifkan token UNREGISTERED.
  */
-export async function sendPushToRoles(payload: PushPayload): Promise<void> {
-  if (process.env.NODE_ENV === 'test' || !isFcmConfigured()) {
-    return;
+export async function sendPushToRoles(
+  payload: PushPayload,
+): Promise<PushDeliveryReport> {
+  if (process.env.NODE_ENV === 'test') {
+    return { configured: false, targeted: 0, sent: 0, failed: 0, errors: [] };
   }
-  if (payload.roles.length === 0) return;
+  if (!isFcmConfigured()) {
+    return {
+      configured: false,
+      targeted: 0,
+      sent: 0,
+      failed: 0,
+      errors: [
+        'FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY belum lengkap di environment server.',
+      ],
+    };
+  }
+  if (payload.roles.length === 0) {
+    return { configured: true, targeted: 0, sent: 0, failed: 0, errors: [] };
+  }
 
   try {
     const sql = getSql();
@@ -103,14 +126,27 @@ export async function sendPushToRoles(payload: PushPayload): Promise<void> {
       LIMIT 200
     `;
 
-    if (tokenRows.length === 0) return;
+    if (tokenRows.length === 0) {
+      return { configured: true, targeted: 0, sent: 0, failed: 0, errors: [] };
+    }
 
     const accessToken = await getGoogleAccessToken();
-    if (!accessToken) return;
+    if (!accessToken) {
+      return {
+        configured: true,
+        targeted: tokenRows.length,
+        sent: 0,
+        failed: tokenRows.length,
+        errors: ['Gagal menukar Google OAuth2 access token dari Service Account.'],
+      };
+    }
 
     const projectId = getEnv().FIREBASE_PROJECT_ID!.trim();
     const endpoint = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
     const invalidTokenIds: string[] = [];
+    const errors: string[] = [];
+    let sent = 0;
+    let failed = 0;
 
     await Promise.allSettled(
       tokenRows.map(async (row) => {
@@ -142,8 +178,12 @@ export async function sendPushToRoles(payload: PushPayload): Promise<void> {
           }),
         });
 
-        if (!res.ok) {
+        if (res.ok) {
+          sent += 1;
+        } else {
+          failed += 1;
           const text = await res.text();
+          errors.push(`HTTP ${res.status}: ${text.slice(0, 180)}`);
           if (
             res.status === 404 ||
             text.includes('UNREGISTERED') ||
@@ -162,9 +202,25 @@ export async function sendPushToRoles(payload: PushPayload): Promise<void> {
         WHERE id = ANY(${invalidTokenIds}::uuid[])
       `;
     }
+
+    return {
+      configured: true,
+      targeted: tokenRows.length,
+      sent,
+      failed,
+      errors,
+    };
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
     if (process.env.NODE_ENV !== 'test') {
       console.error('[FCM] Gagal mengirim push notification:', err);
     }
+    return {
+      configured: true,
+      targeted: 0,
+      sent: 0,
+      failed: 1,
+      errors: [msg],
+    };
   }
 }

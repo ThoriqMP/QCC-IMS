@@ -259,7 +259,7 @@ qcInspectionRoutes.post(
     });
 
     if (!res.headers.get('Idempotency-Replayed')) {
-      const pushTasks: Promise<void>[] = [];
+      const pushTasks: Promise<unknown>[] = [];
       if (body.qty_pending > 0 || body.qty_ng > 0 || body.qty_hatsu > 0) {
         pushTasks.push(
           sendPushToRoles({
