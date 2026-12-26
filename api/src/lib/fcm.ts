@@ -10,33 +10,62 @@ interface CachedOAuthToken {
 
 let cachedGoogleToken: CachedOAuthToken | null = null;
 
+function cleanEnvVal(v?: string): string {
+  if (!v) return '';
+  let s = v.trim();
+  if (
+    (s.startsWith('"') && s.endsWith('"')) ||
+    (s.startsWith("'") && s.endsWith("'"))
+  ) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
 function isFcmConfigured(): boolean {
   const env = getEnv();
   return Boolean(
-    env.FIREBASE_PROJECT_ID?.trim() &&
-      env.FIREBASE_CLIENT_EMAIL?.trim() &&
-      env.FIREBASE_PRIVATE_KEY?.trim(),
+    cleanEnvVal(env.FIREBASE_PROJECT_ID) &&
+      cleanEnvVal(env.FIREBASE_CLIENT_EMAIL) &&
+      cleanEnvVal(env.FIREBASE_PRIVATE_KEY),
   );
 }
 
-async function getGoogleAccessToken(): Promise<string | null> {
-  if (!isFcmConfigured()) return null;
+async function getGoogleAccessToken(): Promise<{
+  token: string | null;
+  error?: string;
+}> {
+  if (!isFcmConfigured()) return { token: null, error: 'FCM belum dikonfigurasi.' };
 
   const now = Date.now();
   if (cachedGoogleToken && cachedGoogleToken.expiresAtMs - now > 60_000) {
-    return cachedGoogleToken.accessToken;
+    return { token: cachedGoogleToken.accessToken };
   }
 
   const env = getEnv();
-  const privateKeyPem = env.FIREBASE_PRIVATE_KEY!.replace(/\\n/g, '\n');
-  const key = await importPKCS8(privateKeyPem, 'RS256');
+  const clientEmail = cleanEnvVal(env.FIREBASE_CLIENT_EMAIL);
+  const privateKeyPem = cleanEnvVal(env.FIREBASE_PRIVATE_KEY)
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n');
+
+  let key;
+  try {
+    key = await importPKCS8(privateKeyPem, 'RS256');
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      token: null,
+      error: `Format FIREBASE_PRIVATE_KEY tidak valid: ${msg}`,
+    };
+  }
 
   const assertion = await new SignJWT({
     scope: 'https://www.googleapis.com/auth/firebase.messaging',
   })
     .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
-    .setIssuer(env.FIREBASE_CLIENT_EMAIL!)
-    .setSubject(env.FIREBASE_CLIENT_EMAIL!)
+    .setIssuer(clientEmail)
+    .setSubject(clientEmail)
     .setAudience('https://oauth2.googleapis.com/token')
     .setIssuedAt()
     .setExpirationTime('1h')
@@ -52,23 +81,29 @@ async function getGoogleAccessToken(): Promise<string | null> {
   });
 
   if (!res.ok) {
+    const errBody = await res.text();
     if (process.env.NODE_ENV !== 'test') {
-      console.error('[FCM] OAuth token exchange gagal:', res.status);
+      console.error('[FCM] OAuth token exchange gagal:', res.status, errBody);
     }
-    return null;
+    return {
+      token: null,
+      error: `Google OAuth HTTP ${res.status}: ${errBody.slice(0, 220)}`,
+    };
   }
 
   const json = (await res.json()) as {
     access_token?: string;
     expires_in?: number;
   };
-  if (!json.access_token) return null;
+  if (!json.access_token) {
+    return { token: null, error: 'Google OAuth tidak mengembalikan access_token.' };
+  }
 
   cachedGoogleToken = {
     accessToken: json.access_token,
     expiresAtMs: now + (json.expires_in ?? 3600) * 1000,
   };
-  return json.access_token;
+  return { token: json.access_token };
 }
 
 export interface PushPayload {
@@ -130,18 +165,22 @@ export async function sendPushToRoles(
       return { configured: true, targeted: 0, sent: 0, failed: 0, errors: [] };
     }
 
-    const accessToken = await getGoogleAccessToken();
-    if (!accessToken) {
+    const oauth = await getGoogleAccessToken();
+    if (!oauth.token) {
       return {
         configured: true,
         targeted: tokenRows.length,
         sent: 0,
         failed: tokenRows.length,
-        errors: ['Gagal menukar Google OAuth2 access token dari Service Account.'],
+        errors: [
+          oauth.error ??
+            'Gagal menukar Google OAuth2 access token dari Service Account.',
+        ],
       };
     }
 
-    const projectId = getEnv().FIREBASE_PROJECT_ID!.trim();
+    const projectId = cleanEnvVal(getEnv().FIREBASE_PROJECT_ID);
+    const accessToken = oauth.token;
     const endpoint = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
     const invalidTokenIds: string[] = [];
     const errors: string[] = [];
