@@ -302,6 +302,34 @@ class ApiClient {
     return AppVersionModel.fromJson(json['data'] as Map<String, dynamic>);
   }
 
+  Future<void> registerDeviceToken(
+    String fcmToken, {
+    String? deviceName,
+  }) async {
+    await _requestJson(
+      'POST',
+      '/api/devices/register',
+      body: {
+        'fcm_token': fcmToken,
+        'platform': 'android',
+        if (deviceName != null && deviceName.isNotEmpty)
+          'device_name': deviceName,
+      },
+    );
+  }
+
+  Future<void> unregisterDeviceToken(String fcmToken) async {
+    try {
+      await _requestJson(
+        'POST',
+        '/api/devices/unregister',
+        body: {'fcm_token': fcmToken},
+      );
+    } catch (_) {
+      // Abaikan jika offline saat logout
+    }
+  }
+
   Future<UserModel> login(String username, String password) async {
     final json = await _requestJson(
       'POST',

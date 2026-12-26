@@ -26,6 +26,9 @@ const EnvSchema = z.object({
   RATE_LIMIT_LOGIN_MAX_REQUESTS: z.coerce.number().int().positive().default(10),
 
   CRON_SECRET: z.string().optional(),
+  FIREBASE_PROJECT_ID: z.string().optional(),
+  FIREBASE_CLIENT_EMAIL: z.string().optional(),
+  FIREBASE_PRIVATE_KEY: z.string().optional(),
   ENABLE_LEGACY_RAW_FG: z
     .enum(['true', 'false'])
     .default('false')

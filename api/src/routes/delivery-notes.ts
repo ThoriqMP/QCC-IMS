@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { getEnv } from '../config/env.js';
 import { getSql } from '../db/client.js';
 import { AppError } from '../lib/errors.js';
+import { sendPushToRoles } from '../lib/fcm.js';
 import { executeIdempotent } from '../lib/idempotency.js';
 import { ok } from '../lib/response.js';
 import { getStorageProvider } from '../lib/supabase.js';
@@ -352,7 +353,10 @@ deliveryNoteRoutes.post(
       );
     }
 
-    return executeIdempotent(c, user.id, body, 201, async (tx, idempotencyKey) => {
+    let notifSjNo = body.sj_no.toUpperCase();
+    let notifTotalPcs = 0;
+
+    const res = await executeIdempotent(c, user.id, body, 201, async (tx, idempotencyKey) => {
       const sjDate = body.sj_date ?? new Date().toISOString().slice(0, 10);
 
       const [dn] = await tx<{ id: string; sj_no: string; origin_type: string; status: string }[]>`
@@ -443,11 +447,25 @@ deliveryNoteRoutes.post(
           lot_size_snapshot: resolved.lotSizeSnapshot,
           is_partial_box: resolved.isPartialBox,
         });
+        notifTotalPcs += resolved.qtyPcs;
         lineNo += 1;
       }
 
+      notifSjNo = dn!.sj_no;
       return { data: { ...dn!, items: savedItems } };
     });
+
+    if (!res.headers.get('Idempotency-Replayed')) {
+      await sendPushToRoles({
+        roles: ['qc_operator', 'leader'],
+        excludeUserId: user.id,
+        title: 'Surat Jalan Masuk Baru',
+        body: `${notifSjNo} (${body.items.length} part • ${notifTotalPcs} pcs) siap inspeksi QC`,
+        data: { type: 'sj_inbound', sj_no: notifSjNo },
+      });
+    }
+
+    return res;
   },
 );
 
@@ -464,7 +482,10 @@ deliveryNoteRoutes.post(
     const user = c.get('user');
     const body = await parseJsonBody(c, CreateOutboundSjSchema);
 
-    return executeIdempotent(c, user.id, body, 201, async (tx, idempotencyKey) => {
+    let outSjNo = '';
+    let outTotalPcs = 0;
+
+    const res = await executeIdempotent(c, user.id, body, 201, async (tx, idempotencyKey) => {
       const sjDate = body.sj_date ?? new Date().toISOString().slice(0, 10);
       const d = new Date(`${sjDate}T00:00:00Z`);
       const mon = MONTHS_EN[d.getUTCMonth()] ?? 'DEC';
@@ -607,9 +628,11 @@ deliveryNoteRoutes.post(
             ${`SJ Keluar (${body.direction === 'OUTBOUND_REPLACEMENT' ? 'REPLACEMENT' : 'REGULER'}) ${dn!.sj_no}`}
           )
         `;
+        outTotalPcs += resolved.qtyPcs;
         lineNo += 1;
       }
 
+      outSjNo = dn!.sj_no;
       return {
         data: {
           ...dn!,
@@ -617,6 +640,18 @@ deliveryNoteRoutes.post(
         },
       };
     });
+
+    if (!res.headers.get('Idempotency-Replayed') && outSjNo) {
+      await sendPushToRoles({
+        roles: ['leader'],
+        excludeUserId: user.id,
+        title: `SJ Keluar Terbit (${body.direction === 'OUTBOUND_REPLACEMENT' ? 'REPLACEMENT' : 'REGULER'})`,
+        body: `${outSjNo} (${body.items.length} part • ${outTotalPcs} pcs) • ${body.transporter_company}`,
+        data: { type: 'sj_outbound', sj_no: outSjNo },
+      });
+    }
+
+    return res;
   },
 );
 

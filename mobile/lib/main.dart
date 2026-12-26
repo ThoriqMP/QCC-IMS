@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'config/app_config.dart';
 import 'models/models.dart';
@@ -6,11 +7,13 @@ import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'services/api_client.dart';
 import 'services/draft_store.dart';
+import 'services/push_notification_service.dart';
 import 'services/session_store.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await PushNotificationService.initializeApp();
   runApp(const QccImsApp());
 }
 
@@ -55,22 +58,28 @@ class _QccImsAppState extends State<QccImsApp> {
     final savedToken = await _sessionStore.getAccessToken();
 
     if (!mounted) return;
+    final loggedInUser =
+        (savedUser != null && savedToken != null && savedToken.isNotEmpty)
+            ? savedUser
+            : null;
     setState(() {
       _versionInfo = version;
       _versionCheckOffline = offline;
-      _currentUser =
-          (savedUser != null && savedToken != null && savedToken.isNotEmpty)
-              ? savedUser
-              : null;
+      _currentUser = loggedInUser;
       _loading = false;
     });
+    if (loggedInUser != null) {
+      unawaited(PushNotificationService.instance.bindAndRegister(_api));
+    }
   }
 
   void _onLoginSuccess(UserModel user) {
     setState(() => _currentUser = user);
+    unawaited(PushNotificationService.instance.bindAndRegister(_api));
   }
 
   Future<void> _onLogout({bool allDevices = false}) async {
+    await PushNotificationService.instance.unregister();
     await _api.logout(allDevices: allDevices);
     if (!mounted) return;
     setState(() => _currentUser = null);

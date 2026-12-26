@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { getSql, type SqlTransaction } from '../db/client.js';
 import { AppError } from '../lib/errors.js';
+import { sendPushToRoles } from '../lib/fcm.js';
 import { executeIdempotent } from '../lib/idempotency.js';
 import { ok } from '../lib/response.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -149,7 +150,7 @@ qcInspectionRoutes.post(
     const qtyChecked =
       body.qty_ok + body.qty_pending + body.qty_ng + body.qty_hatsu;
 
-    return executeIdempotent(c, user.id, body, 201, async (tx, idempotencyKey) => {
+    const res = await executeIdempotent(c, user.id, body, 201, async (tx, idempotencyKey) => {
       const { bal: beforeBal, lotSize } = await getLockedBucketBalance(
         tx,
         body.part_id,
@@ -256,6 +257,37 @@ qcInspectionRoutes.post(
         },
       };
     });
+
+    if (!res.headers.get('Idempotency-Replayed')) {
+      const pushTasks: Promise<void>[] = [];
+      if (body.qty_pending > 0 || body.qty_ng > 0 || body.qty_hatsu > 0) {
+        pushTasks.push(
+          sendPushToRoles({
+            roles: ['leader'],
+            excludeUserId: user.id,
+            title: 'Temuan QC Perlu Perhatian',
+            body: `Inspeksi QC: ${body.qty_pending} PENDING, ${body.qty_ng} NG, ${body.qty_hatsu} HATSU (oleh ${user.name})`,
+            data: { type: 'qc_alert', part_id: body.part_id },
+          }),
+        );
+      }
+      if (body.qty_ok > 0) {
+        pushTasks.push(
+          sendPushToRoles({
+            roles: ['qa_admin'],
+            excludeUserId: user.id,
+            title: 'Stok Siap Label QA',
+            body: `+${body.qty_ok} pcs lolos QC ke AFTER CEK (oleh ${user.name})`,
+            data: { type: 'qa_ready', part_id: body.part_id },
+          }),
+        );
+      }
+      if (pushTasks.length > 0) {
+        await Promise.allSettled(pushTasks);
+      }
+    }
+
+    return res;
   },
 );
 
@@ -273,7 +305,7 @@ qcInspectionRoutes.post(
     const totalMove =
       body.qty_to_after_cek + body.qty_to_before + body.qty_to_ng;
 
-    return executeIdempotent(c, user.id, body, 200, async (tx, idempotencyKey) => {
+    const res = await executeIdempotent(c, user.id, body, 200, async (tx, idempotencyKey) => {
       const { bal: sourceBal } = await getLockedBucketBalance(
         tx,
         body.part_id,
@@ -344,5 +376,17 @@ qcInspectionRoutes.post(
         },
       };
     });
+
+    if (!res.headers.get('Idempotency-Replayed')) {
+      await sendPushToRoles({
+        roles: ['qc_operator', 'qa_admin'],
+        excludeUserId: user.id,
+        title: `Approval Leader (${body.source_bucket})`,
+        body: `${totalMove} pcs diputuskan → ${body.qty_to_after_cek} OK, ${body.qty_to_before} Rework, ${body.qty_to_ng} NG`,
+        data: { type: 'leader_approval', part_id: body.part_id },
+      });
+    }
+
+    return res;
   },
 );

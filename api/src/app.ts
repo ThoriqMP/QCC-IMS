@@ -10,6 +10,7 @@ import { authRoutes } from './routes/auth.js';
 import { batchRoutes } from './routes/batches.js';
 import { dashboardRoutes } from './routes/dashboard.js';
 import { deliveryNoteRoutes } from './routes/delivery-notes.js';
+import { deviceRoutes } from './routes/devices.js';
 import { defectCategoryRoutes, fgPartRoutes } from './routes/fg-parts.js';
 import { healthRoutes } from './routes/health.js';
 import { itemRoutes } from './routes/items.js';
@@ -76,6 +77,7 @@ export function createApp() {
   app.route('/api/auth', authRoutes);
   app.route('/api/users', userRoutes);
   app.route('/api/storage', storageRoutes);
+  app.route('/api/devices', deviceRoutes);
   app.route('/api/sync', syncRoutes);
   app.route('/api/fg-parts', fgPartRoutes);
   app.route('/api/defect-categories', defectCategoryRoutes);
