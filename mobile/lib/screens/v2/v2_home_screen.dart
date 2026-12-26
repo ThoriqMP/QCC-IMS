@@ -5,6 +5,7 @@ import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/ui_helpers.dart';
 import 'fg_part_management_screen.dart';
+import 'notifications_screen.dart';
 import 'qc_qa_ops_screen.dart';
 import 'stock_report_screen.dart';
 
@@ -38,6 +39,7 @@ class _V2HomeScreenState extends State<V2HomeScreen> {
   String? _error;
   StockSummaryModel? _summary;
   List<DailyPartStockModel> _rows = [];
+  int _unreadNotifCount = 0;
 
   @override
   void initState() {
@@ -63,10 +65,20 @@ class _V2HomeScreenState extends State<V2HomeScreen> {
     });
     try {
       final res = await widget.api.getDailyStock(forceRefresh: forceRefresh);
+      int unread = _unreadNotifCount;
+      try {
+        final notif = await widget.api.listNotifications(
+          status: 'unread',
+          limit: 1,
+          forceRefresh: forceRefresh,
+        );
+        unread = notif.unreadCount;
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _summary = res.summary;
         _rows = res.rows;
+        _unreadNotifCount = unread;
       });
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -184,6 +196,71 @@ class _V2HomeScreenState extends State<V2HomeScreen> {
                       ],
                     ),
                   ),
+                  // Ikon Bank Notifikasi + Badge Belum Dibaca
+                  InkWell(
+                    borderRadius: BorderRadius.circular(22),
+                    onTap: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => NotificationsScreen(
+                            api: widget.api,
+                            user: widget.user,
+                          ),
+                        ),
+                      );
+                      if (mounted) _load(forceRefresh: true);
+                    },
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: AppColors.card,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppColors.borderSoft),
+                          ),
+                          child: const Icon(
+                            Icons.notifications_outlined,
+                            color: AppColors.textDark,
+                            size: 22,
+                          ),
+                        ),
+                        if (_unreadNotifCount > 0)
+                          Positioned(
+                            right: -2,
+                            top: -2,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5.5,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.danger,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: AppColors.bg,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Text(
+                                _unreadNotifCount > 99
+                                    ? '99+'
+                                    : '$_unreadNotifCount',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   CircleAvatar(
                     radius: 22,
                     backgroundColor: AppColors.emeraldSoft,

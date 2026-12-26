@@ -15,6 +15,7 @@ import { defectCategoryRoutes, fgPartRoutes } from './routes/fg-parts.js';
 import { healthRoutes } from './routes/health.js';
 import { itemRoutes } from './routes/items.js';
 import { landingRoutes } from './routes/landing.js';
+import { notificationRoutes } from './routes/notifications.js';
 import { qaLabelRoutes } from './routes/qa-labels.js';
 import { qcInspectionRoutes } from './routes/qc-inspections.js';
 import { reportRoutes } from './routes/reports.js';
@@ -78,6 +79,7 @@ export function createApp() {
   app.route('/api/users', userRoutes);
   app.route('/api/storage', storageRoutes);
   app.route('/api/devices', deviceRoutes);
+  app.route('/api/notifications', notificationRoutes);
   app.route('/api/sync', syncRoutes);
   app.route('/api/fg-parts', fgPartRoutes);
   app.route('/api/defect-categories', defectCategoryRoutes);

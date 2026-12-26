@@ -330,6 +330,38 @@ class ApiClient {
     }
   }
 
+  Future<({int unreadCount, List<AppNotificationModel> items})>
+      listNotifications({
+    String status = 'all', // all | unread | read
+    int limit = 50,
+    bool forceRefresh = false,
+  }) async {
+    final qs = Uri(
+      queryParameters: {'status': status, 'limit': '$limit'},
+    ).query;
+    final json = await _getJsonCached(
+      '/api/notifications?$qs',
+      forceRefresh: forceRefresh,
+    );
+    final data = json['data'] as Map<String, dynamic>;
+    final unread = (data['unread_count'] as num?)?.toInt() ?? 0;
+    final rawItems = (data['items'] as List<dynamic>?) ?? [];
+    final items = rawItems
+        .map((e) => AppNotificationModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+    return (unreadCount: unread, items: items);
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    await _requestJson('PATCH', '/api/notifications/$id/read');
+    invalidateCache(prefix: '/api/notifications');
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    await _requestJson('POST', '/api/notifications/read-all');
+    invalidateCache(prefix: '/api/notifications');
+  }
+
   Future<UserModel> login(String username, String password) async {
     final json = await _requestJson(
       'POST',
@@ -667,7 +699,20 @@ class ApiClient {
     return response;
   }
 
-  Future<bool> _tryRefreshToken() async {
+  Future<bool>? _refreshFuture;
+
+  /// Single-flight refresh lock: mencegah race condition saat beberapa request
+  /// paralel menerima 401 secara bersamaan (yang sebelumnya memicu rotasi ganda
+  /// dan menghapus sesi login).
+  Future<bool> _tryRefreshToken() {
+    if (_refreshFuture != null) return _refreshFuture!;
+    _refreshFuture = _doRefreshToken().whenComplete(() {
+      _refreshFuture = null;
+    });
+    return _refreshFuture!;
+  }
+
+  Future<bool> _doRefreshToken() async {
     final refreshToken = await sessionStore.getRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) return false;
     try {
@@ -679,8 +724,11 @@ class ApiClient {
             body: jsonEncode({'refresh_token': refreshToken}),
           )
           .timeout(const Duration(seconds: 15));
-      if (res.statusCode != 200) {
+      if (res.statusCode == 401 || res.statusCode == 403) {
         await sessionStore.clear();
+        return false;
+      }
+      if (res.statusCode != 200) {
         return false;
       }
       final json = jsonDecode(res.body) as Map<String, dynamic>;

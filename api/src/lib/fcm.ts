@@ -123,9 +123,8 @@ export interface PushDeliveryReport {
 }
 
 /**
- * Mengirim push notification real-time via FCM HTTP v1 API ke perangkat aktif
- * milik role target. Bersifat aman (no-op jika FIREBASE_* belum dikonfigurasi
- * atau saat NODE_ENV=test) dan otomatis menonaktifkan token UNREGISTERED.
+ * Menyimpan notifikasi ke Bank Notifikasi (`user_notifications`) untuk seluruh user aktif
+ * pada role target, lalu mengirim push notification real-time via FCM HTTP v1 API.
  */
 export async function sendPushToRoles(
   payload: PushPayload,
@@ -133,23 +132,62 @@ export async function sendPushToRoles(
   if (process.env.NODE_ENV === 'test') {
     return { configured: false, targeted: 0, sent: 0, failed: 0, errors: [] };
   }
-  if (!isFcmConfigured()) {
+  if (payload.roles.length === 0) {
     return {
-      configured: false,
+      configured: isFcmConfigured(),
       targeted: 0,
       sent: 0,
       failed: 0,
-      errors: [
-        'FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY belum lengkap di environment server.',
-      ],
+      errors: [],
     };
-  }
-  if (payload.roles.length === 0) {
-    return { configured: true, targeted: 0, sent: 0, failed: 0, errors: [] };
   }
 
   try {
     const sql = getSql();
+
+    // 1. Simpan ke Bank Notifikasi (user_notifications) agar tidak pernah hilang
+    const eventType = payload.data?.type ?? 'general';
+    const rawPartId = payload.data?.part_id;
+    const partId =
+      rawPartId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        rawPartId,
+      )
+        ? rawPartId
+        : null;
+    const sjNo = payload.data?.sj_no ?? null;
+
+    await sql`
+      INSERT INTO public.user_notifications (
+        user_id, title, body, event_type, part_id, sj_no, payload
+      )
+      SELECT
+        u.id,
+        ${payload.title.slice(0, 160)},
+        ${payload.body},
+        ${eventType.slice(0, 40)},
+        ${partId}::uuid,
+        ${sjNo},
+        ${sql.json(payload.data ?? {})}
+      FROM public.users u
+      WHERE u.is_active = TRUE
+        AND u.role = ANY(${payload.roles}::text[])
+        AND (${payload.excludeUserId ?? null}::uuid IS NULL OR u.id <> ${payload.excludeUserId ?? null}::uuid)
+    `;
+
+    if (!isFcmConfigured()) {
+      return {
+        configured: false,
+        targeted: 0,
+        sent: 0,
+        failed: 0,
+        errors: [
+          'FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY belum lengkap di environment server.',
+        ],
+      };
+    }
+
+    // 2. Kirim FCM Push Notification ke perangkat aktif
     const tokenRows = await sql<{ id: string; fcm_token: string }[]>`
       SELECT udt.id, udt.fcm_token
       FROM public.user_device_tokens udt

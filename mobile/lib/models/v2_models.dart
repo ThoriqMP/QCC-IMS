@@ -441,6 +441,49 @@ class PartDeliveryHistoryModel {
       );
 }
 
+class AppNotificationModel {
+  AppNotificationModel({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.eventType,
+    this.partId,
+    this.partCode,
+    this.partName,
+    this.sjNo,
+    required this.isRead,
+    this.readAt,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String title;
+  final String body;
+  final String eventType;
+  final String? partId;
+  final String? partCode;
+  final String? partName;
+  final String? sjNo;
+  final bool isRead;
+  final String? readAt;
+  final String createdAt;
+
+  factory AppNotificationModel.fromJson(Map<String, dynamic> json) =>
+      AppNotificationModel(
+        id: json['id'] as String,
+        title: (json['title'] as String?) ?? 'Notifikasi',
+        body: (json['body'] as String?) ?? '',
+        eventType: (json['event_type'] as String?) ?? 'general',
+        partId: json['part_id'] as String?,
+        partCode: json['part_code'] as String?,
+        partName: json['part_name'] as String?,
+        sjNo: json['sj_no'] as String?,
+        isRead: json['is_read'] as bool? ?? false,
+        readAt: json['read_at'] as String?,
+        createdAt: (json['created_at'] ?? '').toString(),
+      );
+}
+
 int _asInt(dynamic v, int fallback) {
   if (v == null) return fallback;
   if (v is int) return v;
