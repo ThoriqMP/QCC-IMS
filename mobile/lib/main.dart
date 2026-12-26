@@ -28,6 +28,7 @@ class QccImsApp extends StatefulWidget {
 }
 
 class _QccImsAppState extends State<QccImsApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late final SessionStore _sessionStore;
   late final ApiClient _api;
   final DraftStore _draftStore = DraftStore();
@@ -69,13 +70,25 @@ class _QccImsAppState extends State<QccImsApp> {
       _loading = false;
     });
     if (loggedInUser != null) {
-      unawaited(PushNotificationService.instance.bindAndRegister(_api));
+      unawaited(
+        PushNotificationService.instance.bindAndRegister(
+          _api,
+          user: loggedInUser,
+          navigatorKey: _navigatorKey,
+        ),
+      );
     }
   }
 
   void _onLoginSuccess(UserModel user) {
     setState(() => _currentUser = user);
-    unawaited(PushNotificationService.instance.bindAndRegister(_api));
+    unawaited(
+      PushNotificationService.instance.bindAndRegister(
+        _api,
+        user: user,
+        navigatorKey: _navigatorKey,
+      ),
+    );
   }
 
   Future<void> _onLogout({bool allDevices = false}) async {
@@ -130,6 +143,7 @@ class _QccImsAppState extends State<QccImsApp> {
     }
 
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'QCC IMS — PT Progress Diecast',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,

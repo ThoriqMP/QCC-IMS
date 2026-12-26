@@ -305,7 +305,18 @@ qcInspectionRoutes.post(
     const totalMove =
       body.qty_to_after_cek + body.qty_to_before + body.qty_to_ng;
 
+    let resolvedPartLabel = 'Part FG';
+
     const res = await executeIdempotent(c, user.id, body, 200, async (tx, idempotencyKey) => {
+      const [partInfo] = await tx<{ internal_code: string | null; part_name: string }[]>`
+        SELECT internal_code, part_name FROM public.fg_parts WHERE id = ${body.part_id} LIMIT 1
+      `;
+      if (partInfo) {
+        resolvedPartLabel = partInfo.internal_code
+          ? `[${partInfo.internal_code}] ${partInfo.part_name}`
+          : partInfo.part_name;
+      }
+
       const { bal: sourceBal } = await getLockedBucketBalance(
         tx,
         body.part_id,
@@ -378,12 +389,24 @@ qcInspectionRoutes.post(
     });
 
     if (!res.headers.get('Idempotency-Replayed')) {
+      const isAnomaly = body.qty_to_before > 0 || body.qty_to_ng > 0;
+      const summaryParts: string[] = [];
+      if (body.qty_to_before > 0) summaryParts.push(`${body.qty_to_before} Rework`);
+      if (body.qty_to_after_cek > 0) summaryParts.push(`${body.qty_to_after_cek} OK`);
+      if (body.qty_to_ng > 0) summaryParts.push(`${body.qty_to_ng} NG`);
+
       await sendPushToRoles({
-        roles: ['qc_operator', 'qa_admin'],
+        roles: isAnomaly ? ['qc_operator'] : ['qc_operator', 'qa_admin'],
         excludeUserId: user.id,
-        title: `Approval Leader (${body.source_bucket})`,
-        body: `${totalMove} pcs diputuskan → ${body.qty_to_after_cek} OK, ${body.qty_to_before} Rework, ${body.qty_to_ng} NG`,
-        data: { type: 'leader_approval', part_id: body.part_id },
+        title: isAnomaly
+          ? `Kejanggalan SPV • ${resolvedPartLabel}`
+          : `Approval SPV • ${resolvedPartLabel}`,
+        body: `${body.catatan} (${summaryParts.join(', ')})`,
+        data: {
+          type: 'leader_approval',
+          part_id: body.part_id,
+          source_bucket: body.source_bucket,
+        },
       });
     }
 
